@@ -273,7 +273,7 @@ html[data-theme] .mkt-page :is(.mkt-faq details[open], .billing-toggle button[ar
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-theme] .mkt-page :is(.mkt-hero, .mkt-cta, .mkt-orb, .hover-border-gradient, .border-beam) {
+  html[data-theme] .mkt-page :is(.mkt-hero, .mkt-cta, .mkt-orb, .border-beam) {
     animation: none !important;
   }
 
