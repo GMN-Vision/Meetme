@@ -53,7 +53,7 @@ function MeetingWindow() {
       <div className="flex items-center gap-2 border-b border-[var(--palette-surface)] px-3.5 py-2.5">
         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--palette-accent)]" />
         <p className="min-w-0 truncate text-[11px] font-medium text-[var(--palette-text)]">Product sync</p>
-        <span className="hidden text-[11px] text-[var(--palette-border)] sm:inline">482 913 7742</span>
+        <span className="hidden text-[11px] text-[var(--palette-muted)] sm:inline">482 913 7742</span>
         <span className="ml-auto hidden rounded bg-[var(--palette-base)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--palette-muted)] sm:inline">Encrypted</span>
         <span className="flex items-center gap-1.5 text-[10px] font-medium text-rose-300">
           <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />REC 00:12:47
@@ -122,8 +122,8 @@ export function LandingPage() {
     <>
       <div className="mkt-page -mt-[88px] md:-mt-24">
         <section className="mkt-hero relative overflow-hidden px-4 pb-14 pt-28 sm:px-6 sm:pt-32">
-          <div className="mkt-orb -left-24 -top-20 h-96 w-96 bg-[radial-gradient(circle,var(--palette-accent),transparent_65%)]" aria-hidden="true" />
-          <div className="mkt-orb -right-24 top-16 h-[26rem] w-[26rem] bg-[radial-gradient(circle,var(--palette-accent),transparent_65%)] [animation-delay:-6s]" aria-hidden="true" />
+          <div className="mkt-orb" aria-hidden="true" />
+          <div className="mkt-orb" aria-hidden="true" />
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--palette-text)] backdrop-blur">
@@ -132,7 +132,7 @@ export function LandingPage() {
               </p>
               <h1 className="mt-5 text-4xl font-bold leading-[1.04] tracking-[-0.03em] text-white sm:text-5xl lg:text-[3.6rem]">
                 Connect. Converse.
-                <span className="mt-1 block bg-gradient-to-r from-[var(--palette-text)] via-[var(--palette-accent)] to-[var(--palette-accent)] bg-clip-text text-transparent">Collaborate. Create.</span>
+                <span className="mkt-headline-accent mt-1 block">Collaborate. Create.</span>
               </h1>
               <p className="mt-5 max-w-xl text-base leading-7 text-[var(--palette-text)] sm:text-lg">
                 Video meetings, recordings, and everything in between. Bring your people together with Melanam, right in your browser.
@@ -160,7 +160,7 @@ export function LandingPage() {
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-[var(--palette-base)]" aria-hidden="true" />
         </section>
 
-        <section className="border-y border-[var(--palette-surface)] bg-[var(--palette-base)]" aria-label="Melanam at a glance">
+        <section className="mkt-stats border-y" aria-label="Melanam at a glance">
           <div className="mx-auto grid max-w-6xl grid-cols-2 divide-x divide-white/[0.07] px-4 sm:px-6 lg:grid-cols-4">
             {[
               { value: '600', label: 'people in one meeting' },
@@ -196,7 +196,7 @@ export function LandingPage() {
 
         <section className="mx-auto max-w-3xl px-4 py-20 sm:px-6 sm:py-24" aria-labelledby="faq-title">
           <SectionHeading eyebrow="Questions" title="Answers before you sign up." description="If something is missing here, the help centre covers the rest." />
-          <div className="overflow-hidden rounded-xl border border-[var(--palette-surface)] bg-[var(--palette-base)]">
+          <div className="mkt-faq overflow-hidden rounded-xl border">
             {FAQ.map((item) => (
               <details key={item.q} className="group border-b border-[var(--palette-raised)] last:border-b-0">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-medium text-white marker:hidden">

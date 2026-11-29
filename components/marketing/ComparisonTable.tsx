@@ -15,7 +15,7 @@ export function ComparisonTable() {
       <h2 id="compare-title" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">See how Melanam compares.</h2>
       <p className="mx-auto mt-4 max-w-xl text-zinc-400">Compare free group meeting limits and recording options side by side.</p>
     </div>
-    <div className="overflow-x-auto rounded-2xl border border-zinc-800" tabIndex={0} role="region" aria-label="Free plan comparison; scroll horizontally on small screens">
+    <div className="mkt-comparison overflow-x-auto rounded-2xl border border-zinc-800" tabIndex={0} role="region" aria-label="Free plan comparison; scroll horizontally on small screens">
       <table className="comparison-table">
         <caption className="sr-only">Melanam Free, Zoom Basic, and Google Meet personal account comparison</caption>
         <thead><tr><th scope="col">Free plan</th><th scope="col" className="comparison-highlight">Melanam</th><th scope="col">Zoom Basic</th><th scope="col">Google Meet</th></tr></thead>

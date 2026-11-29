@@ -111,8 +111,28 @@ html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.mkt-hero, .mk
   animation: theme-aurora 8s ease-in-out infinite alternate;
 }
 html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .mkt-hero::before { background: radial-gradient(ellipse at 15% 10%, #9f4fce26, transparent 60%), radial-gradient(ellipse at 85% 20%, #db5ca626, transparent 65%); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .mkt-orb:first-child { background: radial-gradient(circle, #8545ba, transparent 65%); opacity: .25; animation-duration: 6s; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .mkt-orb:nth-child(2) { background: radial-gradient(circle, #d64da6, transparent 65%); opacity: .25; animation-duration: 6s; }
+html[data-theme] .mkt-hero .mkt-orb {
+  left: 10%;
+  top: 0;
+  width: 80%;
+  height: 65%;
+  background: radial-gradient(ellipse at center, #ab65ffb3, #7652ed66 40%, transparent 72%);
+  filter: blur(28px);
+  opacity: .85;
+  animation: landing-aurora-sweep 7s ease-in-out infinite alternate;
+}
+
+html[data-theme] .mkt-hero .mkt-orb:nth-child(2) {
+  top: 34%;
+  background: radial-gradient(ellipse at center, #61aaffad, #7656ec66 40%, transparent 72%);
+  opacity: .72;
+  animation: landing-aurora-sweep 9s ease-in-out -3s infinite alternate-reverse;
+}
+
+@keyframes landing-aurora-sweep {
+  from { transform: translate3d(-48%, 12%, 0) rotate(-19deg); }
+  to { transform: translate3d(48%, -12%, 0) rotate(14deg); }
+}
 @keyframes theme-aurora {
   0% { background-position: 0% 0%, 100% 15%, 45% 0%; }
   50% { background-position: 40% 50%, 50% 70%, 70% 40%; }
@@ -157,3 +177,111 @@ html[data-theme='light'] :is(.plan-card, .template-card, .mkt-window, .feature-c
 html[data-theme='light'] .feature-carousel { background: linear-gradient(120deg, #eee3fb, #fff 70%); }
 html[data-theme='light'] .feature-demo { border-color: #e0d5ed; box-shadow: 0 12px 28px -12px #56307833; }
 html[data-theme='light'] .mkt-cta { box-shadow: 0 12px 40px -20px #764c9e33; }
+
+html[data-theme='dark'] .mkt-page {
+  --palette-base: #141128;
+  --palette-surface: #211a3b;
+  --palette-raised: #342855;
+  --palette-border: #54447b;
+  --palette-text: #fcf9ff;
+  --palette-muted: #d4c8ec;
+  --palette-accent: #e3bbff;
+  --palette-blue: #a2cdff;
+  --palette-glow: #382263;
+  --aurora-purple: #5430a3;
+  --aurora-magenta: #732b7d;
+  --aurora-blue: #284b99;
+  --aurora-soft: #6741cf38;
+  --landing-panel: linear-gradient(150deg, #2b2151, #1b1731 70%);
+  --landing-shadow: 0 14px 32px -16px #070415cc, 0 10px 32px -22px #9971ff8c, inset 0 1px #d9c4ff22;
+  --landing-shadow-raised: 0 24px 48px -24px #070415, 0 12px 45px -22px #a46bffe0, inset 0 1px #e2d1ff44;
+}
+
+html[data-theme] .mkt-page .mkt-headline-accent {
+  width: fit-content;
+  background: linear-gradient(105deg, var(--palette-accent), var(--palette-blue));
+  background-clip: text;
+  color: transparent;
+  padding-bottom: .08em;
+}
+
+html[data-theme='dark'] .mkt-page :is(.mkt-stats, .feature-controls) {
+  background: linear-gradient(115deg, #302252, #211c42 60%, #242c53);
+  border-color: var(--palette-border);
+}
+
+html[data-theme='dark'] .mkt-page :is(.mkt-window, .feature-demo, .plan-card, .mkt-faq, .mkt-comparison) {
+  background: var(--landing-panel);
+  border-color: var(--palette-border);
+  box-shadow: var(--landing-shadow);
+}
+
+html[data-theme='dark'] .mkt-page :is(.mkt-cta, .feature-carousel, .plan-card--recommended) {
+  border-color: #8063b3;
+  box-shadow: var(--landing-shadow-raised);
+}
+
+html[data-theme='dark'] .mkt-page .plan-card--recommended {
+  background: linear-gradient(150deg, #462c72, #231e45 75%);
+}
+
+html[data-theme='dark'] .mkt-page .comparison-table .comparison-highlight {
+  background-color: #8162d82e;
+}
+
+html[data-theme] .mkt-page .feature-playback {
+  border-radius: .75rem;
+  padding-inline: .5rem;
+}
+
+html[data-theme] .mkt-page :is(.plan-card, .mkt-window, .feature-arrows button, .feature-playback, .billing-toggle button, .mkt-faq summary, .comparison-table tr > *) {
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+
+html[data-theme] .mkt-page :is(.mkt-btn, .button-primary, .button-secondary, .feature-arrows button, .feature-playback, .billing-toggle button, summary):focus-visible {
+  outline: 2px solid var(--palette-blue);
+  outline-offset: 3px;
+}
+
+html[data-theme] .mkt-page .mkt-faq summary:focus-visible { outline-offset: -3px; }
+
+html[data-theme] .mkt-page :is(.mkt-faq details[open], .billing-toggle button[aria-pressed='true']) {
+  background-color: var(--palette-raised);
+}
+
+@media (hover: hover) {
+  html[data-theme='dark'] .mkt-page :is(.plan-card:hover, .plan-card:focus-within, .mkt-window:hover) {
+    transform: translateY(-4px);
+    border-color: #ac88e9;
+    box-shadow: var(--landing-shadow-raised);
+  }
+
+  html[data-theme='dark'] .mkt-page .feature-arrows button:hover {
+    transform: translateY(-2px);
+    background-color: var(--palette-raised);
+    border-color: #a585dc;
+    box-shadow: var(--landing-shadow);
+  }
+
+  html[data-theme] .mkt-page :is(.feature-playback, .billing-toggle button, .mkt-faq summary):hover {
+    color: var(--palette-accent);
+    background-color: var(--palette-raised);
+  }
+
+  html[data-theme='dark'] .mkt-page .comparison-table tbody tr:hover > * { background-color: #a88aff19; }
+  html[data-theme='dark'] .mkt-page .comparison-table tbody tr:hover > .comparison-highlight { background-color: #a88aff43; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] .mkt-page :is(.mkt-hero, .mkt-cta, .mkt-orb, .hover-border-gradient, .border-beam) {
+    animation: none !important;
+  }
+
+  html[data-theme] .mkt-hero .mkt-orb { transform: translateX(-25%) rotate(-12deg); }
+  html[data-theme] .mkt-hero .mkt-orb:nth-child(2) { transform: translateX(25%) rotate(12deg); }
+
+  html[data-theme] .mkt-page :is(.plan-card, .mkt-window, .feature-arrows button):hover,
+  html[data-theme] .mkt-page .plan-card:focus-within {
+    transform: none;
+  }
+}
