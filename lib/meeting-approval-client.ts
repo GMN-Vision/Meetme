@@ -1,8 +1,14 @@
 export type ApprovalType = 'video' | 'file' | 'present' | 'screen';
 
+const roomTokens = new Map<string, string>();
+
+export function setMeetingApprovalToken(meetingId: string, token?: string) {
+  if (token) roomTokens.set(meetingId, token);
+  else roomTokens.delete(meetingId);
+}
+
 export function getMeetingApprovalToken(meetingId: string) {
-  try { return localStorage.getItem(`melanam:meeting-approval:${meetingId}`) || ''; }
-  catch { return ''; }
+  return roomTokens.get(meetingId) || '';
 }
 
 export async function requestMeetingApproval(meetingId: string, type: ApprovalType, payload: Record<string, unknown>, requesterName: string) {
@@ -19,11 +25,15 @@ export async function requestMeetingApproval(meetingId: string, type: ApprovalTy
 }
 
 export async function waitForMeetingApproval(meetingId: string, requestId: string) {
-  const token = getMeetingApprovalToken(meetingId);
   for (let attempt = 0; attempt < 450; attempt++) {
+    const token = getMeetingApprovalToken(meetingId);
     const response = await fetch(`/api/meeting-approvals?meetingId=${encodeURIComponent(meetingId)}&requestId=${encodeURIComponent(requestId)}`, {
       headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
-    });
+    }).catch(() => null);
+    if (!response || response.status === 429 || response.status >= 500) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Approval status is unavailable.');
     if (result.status === 'approved') return requestId;

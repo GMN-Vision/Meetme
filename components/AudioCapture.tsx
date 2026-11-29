@@ -41,6 +41,7 @@ type BrowserSpeechRecognition = EventTarget & {
   start: () => void;
   stop: () => void;
   abort: () => void;
+  onstart: (() => void) | null;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -61,6 +62,7 @@ const APPLE_RECORDER_MIME_TYPES = [
   ...RECORDER_MIME_TYPES,
 ];
 const RECORDER_SEGMENT_MS = 3000;
+const finishingSessions = new WeakSet<AbortSignal>();
 
 declare global {
   interface Window {
@@ -78,389 +80,62 @@ export function AudioCapture({
   speakerName,
   speakerId,
 }: AudioCaptureProps) {
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recorderChunksRef = useRef<Blob[]>([]);
-  const recorderSegmentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const shouldKeepListeningRef = useRef(false);
-  const lastCaptionTextRef = useRef('');
-  const lastCaptionWasFinalRef = useRef(false);
-  const lastInterimSentAtRef = useRef(0);
-  const pendingCaptionRef = useRef<{ text: string; final: boolean } | null>(null);
-  const captionPostInFlightRef = useRef(false);
-  const [isListening, setIsListening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const resolvedSpeakerName = normalizeSpeakerName(speakerName) || 'You';
-  const resolvedSpeakerId = normalizeSpeakerId(speakerId || resolvedSpeakerName) || 'local-user';
-
-  const verifyCaptionAccess = async () => {
-    const response = await fetch('/api/captions/publish', {
-      method: 'GET',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.error || 'Upgrade to Pro or Business to start subtitles');
-    }
-  };
-
-  async function flushCaptionQueue(): Promise<void> {
-    if (captionPostInFlightRef.current) return;
-    captionPostInFlightRef.current = true;
-
-    try {
-      while (pendingCaptionRef.current) {
-        const caption = pendingCaptionRef.current;
-        pendingCaptionRef.current = null;
-
-        try {
-          const response = await fetch('/api/captions/publish', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({
-              meetingId,
-              text: caption.text,
-              speaker: resolvedSpeakerName,
-              speakerId: resolvedSpeakerId,
-              final: caption.final,
-              timestamp: Date.now(),
-            }),
-          });
-
-          if (!response.ok) {
-            console.error('[audio] live caption post failed:', response.status, response.statusText);
-            if ([401, 402, 403].includes(response.status)) {
-              const body = await response.json().catch(() => ({}));
-              const message = body.error || 'Upgrade to Pro or Business to continue subtitles';
-              setError(message);
-              stopListening();
-              pendingCaptionRef.current = null;
-              break;
-            }
-          }
-        } catch (err) {
-          console.error('[audio] live caption post error:', err);
-        }
-      }
-    } finally {
-      captionPostInFlightRef.current = false;
-      // An event can arrive between the final loop check and clearing the lock.
-      if (pendingCaptionRef.current) void flushCaptionQueue();
-    }
-  }
-
-  const postLiveCaption = (text: string, final: boolean) => {
-    const normalizedText = text.trim().replace(/\s+/g, ' ');
-
-    if (!normalizedText || (normalizedText === lastCaptionTextRef.current && (!final || lastCaptionWasFinalRef.current))) {
-      return;
-    }
-
-    if (!final && Date.now() - lastInterimSentAtRef.current < 100) {
-      return;
-    }
-
-    if (!final) {
-      lastInterimSentAtRef.current = Date.now();
-    }
-
-    lastCaptionTextRef.current = normalizedText;
-    lastCaptionWasFinalRef.current = final;
-    // Coalesce interim updates while a request is in flight so stale text
-    // cannot queue up and appear after the speaker has already moved on.
-    if (pendingCaptionRef.current?.final && !final) return;
-    pendingCaptionRef.current = { text: normalizedText, final };
-    void flushCaptionQueue();
-  };
-
-  const uploadAudioChunk = async (blob: Blob, recorderMimeType?: string) => {
-    if (blob.size === 0) {
-      console.log('[audio] Skipping empty audio chunk');
-      return;
-    }
-
-    uploadQueueRef.current = uploadQueueRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        const mimeType = recorderMimeType || blob.type || 'audio/webm';
-        const typedBlob = new Blob([blob], {
-          type: mimeType,
-        });
-        const extension = getAudioExtension(mimeType);
-
-        console.log('[audio] Uploading audio chunk:', typedBlob.size, 'bytes', mimeType);
-        const formData = new FormData();
-        formData.append('audio', typedBlob, `chunk.${extension}`);
-        formData.append('meetingId', meetingId);
-        formData.append('speakerName', resolvedSpeakerName);
-        formData.append('speakerId', resolvedSpeakerId);
-        formData.append('durationSeconds', String(Math.ceil(RECORDER_SEGMENT_MS / 1000)));
-
-        try {
-          const response = await fetch('/api/transcribe-audio', {
-            method: 'POST',
-            body: formData,
-          });
-
-          if (!response.ok) {
-            console.error('[audio] transcribe failed:', response.status, response.statusText);
-            const text = await response.text();
-            console.error('[audio] Error response:', text);
-          } else {
-            const data = await response.json();
-            console.log('[audio] Transcription successful:', data);
-          }
-        } catch (err) {
-          console.error('[audio] upload error:', err);
-        }
-      });
-  };
-
-  const clearRecorderSegmentTimer = () => {
-    if (recorderSegmentTimerRef.current) {
-      clearTimeout(recorderSegmentTimerRef.current);
-      recorderSegmentTimerRef.current = null;
-    }
-  };
-
-  const startSpeechRecognition = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      return false;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-
-    recognition.onresult = (event) => {
-      let interimText = '';
-      let finalText = '';
-
-      for (let resultIndex = event.resultIndex; resultIndex < event.results.length; resultIndex += 1) {
-        const result = event.results[resultIndex];
-        const transcript = result[0]?.transcript || '';
-
-        if (result.isFinal) {
-          finalText += transcript;
-        } else {
-          interimText += transcript;
-        }
-      }
-
-      if (finalText.trim()) {
-        void postLiveCaption(finalText, true);
-      } else if (interimText.trim()) {
-        void postLiveCaption(interimText, false);
-      }
-    };
-
-    recognition.onerror = (event) => {
-      const message = event.error || event.message || 'Speech recognition error';
-      console.warn('[audio] speech recognition error:', message);
-
-      if (message !== 'no-speech') {
-        setError(message);
-      }
-    };
-
-    recognition.onend = () => {
-      if (!shouldKeepListeningRef.current) {
-        return;
-      }
-
-      try {
-        recognition.start();
-      } catch {
-        setTimeout(() => {
-          if (!shouldKeepListeningRef.current) {
-            return;
-          }
-
-          try {
-            recognition.start();
-          } catch {
-            // Leave the UI running; the user can restart manually if needed.
-          }
-        }, 300);
-      }
-    };
-
-    try {
-      recognition.start();
-      speechRecognitionRef.current = recognition;
-      return true;
-    } catch (err) {
-      console.warn('[audio] speech recognition failed to start:', err);
-      speechRecognitionRef.current = null;
-      return false;
-    }
-  };
-
-  const startRecorderFallback = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      throw new Error('Subtitles require microphone recording support in this browser');
-    }
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-    console.log('[audio] Microphone access granted, stream:', stream);
-    streamRef.current = stream;
-
-    try {
-      startRecorderSegment(stream);
-    } catch (error) {
-      stream.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      throw error;
-    }
-    console.log('[audio] MediaRecorder fallback started');
-  };
-
-  const startRecorderSegment = (stream: MediaStream) => {
-    if (!shouldKeepListeningRef.current || !stream.active) {
-      return;
-    }
-
-    const mimeType = getSupportedAudioMimeType();
-    const mediaRecorder = mimeType
-      ? new MediaRecorder(stream, { mimeType })
-      : new MediaRecorder(stream);
-    const recorderMimeType = mediaRecorder.mimeType || mimeType || 'audio/webm';
-
-    recorderChunksRef.current = [];
-    mediaRecorder.ondataavailable = (event) => {
-      if (event.data.size === 0) {
-        return;
-      }
-
-      recorderChunksRef.current.push(event.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      clearRecorderSegmentTimer();
-
-      const chunks = recorderChunksRef.current;
-      recorderChunksRef.current = [];
-      mediaRecorderRef.current = null;
-
-      if (chunks.length > 0) {
-        const blob = new Blob(chunks, {
-          type: recorderMimeType,
-        });
-
-        console.log('[audio] Got finalized audio segment:', blob.size, 'bytes');
-        uploadAudioChunk(blob, recorderMimeType);
-      }
-
-      if (shouldKeepListeningRef.current && streamRef.current?.active) {
-        startRecorderSegment(streamRef.current);
-      } else if (streamRef.current === stream) {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
-    };
-
-    mediaRecorderRef.current = mediaRecorder;
-    mediaRecorder.start();
-
-    recorderSegmentTimerRef.current = setTimeout(() => {
-      if (mediaRecorderRef.current === mediaRecorder && mediaRecorder.state === 'recording') {
-        try {
-          mediaRecorder.stop();
-        } catch (err) {
-          console.warn('[audio] failed to stop recorder segment:', err);
-        }
-      }
-    }, RECORDER_SEGMENT_MS);
-  };
-
-  const stopRecorderFallback = () => {
-    clearRecorderSegmentTimer();
-
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        mediaRecorderRef.current = null;
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
-    } else {
-      mediaRecorderRef.current = null;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-  };
-
-  const startListening = async () => {
-    try {
-      console.log('[audio] Starting live captions');
-      setError(null);
-      await verifyCaptionAccess();
-      shouldKeepListeningRef.current = true;
-      lastCaptionTextRef.current = '';
-      lastCaptionWasFinalRef.current = false;
-      pendingCaptionRef.current = null;
-      lastInterimSentAtRef.current = 0;
-
-      const speechStarted = startSpeechRecognition();
-      if (!speechStarted) {
-        console.log('[audio] SpeechRecognition unavailable; using recorder fallback');
-        await startRecorderFallback();
-      }
-
-      setIsListening(true);
-      console.log('[audio] Live captions started');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Microphone access denied';
-      console.error('[audio] Microphone error:', message);
-      setError(message);
-      shouldKeepListeningRef.current = false;
-      setIsListening(false);
-    }
-  };
+  const sessionRef = useRef<AbortController | null>(null);
+  const accessCheckedAt = useRef(0);
+  const [state, setState] = useState<'off' | 'starting' | 'listening'>('off');
+  const [error, setError] = useState('');
 
   const stopListening = () => {
-    console.log('[audio] Stopping live captions');
-    shouldKeepListeningRef.current = false;
-    pendingCaptionRef.current = null;
-
-    if (speechRecognitionRef.current) {
-      try {
-        speechRecognitionRef.current.onend = null;
-        speechRecognitionRef.current.stop();
-        speechRecognitionRef.current.abort();
-      } catch {
-        // ignore
-      }
-      speechRecognitionRef.current = null;
-    }
-
-    stopRecorderFallback();
-    setIsListening(false);
-    console.log('[audio] Live captions stopped');
+    sessionRef.current?.abort();
+    sessionRef.current = null;
+    setState('off');
   };
 
   useEffect(() => {
-    if (!enabled) return;
-
+    setState('off');
+    setError('');
+    accessCheckedAt.current = 0;
+    const controller = new AbortController();
+    // Safari can require recognition.start() to run directly in the click.
+    // Preflight while the control is visible. Every publish still checks access.
+    if (enabled) void fetch('/api/captions/publish', { cache: 'no-store', signal: controller.signal })
+      .then(response => { if (!controller.signal.aborted && response.ok) accessCheckedAt.current = Date.now(); })
+      .catch(() => {});
     return () => {
+      controller.abort();
+      sessionRef.current?.abort();
+      sessionRef.current = null;
+    };
+  }, [enabled, meetingId, speakerId]);
+
+  const startListening = async () => {
+    if (!enabled || sessionRef.current) return;
+    const session = new AbortController();
+    sessionRef.current = session;
+    setState('starting');
+    setError('');
+    const failed = (cause: unknown) => {
+      if (sessionRef.current !== session || session.signal.aborted) return;
+      setError(cause instanceof Error ? cause.message : 'Could not start subtitles. Try again.');
       stopListening();
     };
-  }, [enabled]);
+    try {
+      if (Date.now() - accessCheckedAt.current >= 60000) {
+        const access = await fetch('/api/captions/publish', { cache: 'no-store', signal: session.signal });
+        if (!access.ok) {
+          const body = await access.json().catch(() => ({}));
+          throw new Error(body.error || 'Could not check subtitle access. Try again.');
+        }
+        accessCheckedAt.current = Date.now();
+      }
+      if (session.signal.aborted) return;
+      const speaker = normalizeSpeakerName(speakerName) || 'You';
+      await captureSpeech(meetingId, speaker, normalizeSpeakerId(speakerId || speaker) || 'local-user', session.signal,
+        () => { if (!session.signal.aborted) setState('listening'); }, failed);
+    } catch (cause) { failed(cause); }
+  };
 
+  const isListening = state === 'listening';
   const isEmbedded = Boolean(className);
   const wrapperClassName = className || 'fixed bottom-20 left-4 z-40 flex flex-col gap-2';
   const statusClassName = isEmbedded
@@ -470,10 +145,15 @@ export function AudioCapture({
   return (
     <div className={wrapperClassName}>
       <button
-        onClick={isListening ? stopListening : startListening}
+        disabled={!enabled}
+        aria-pressed={state !== 'off'}
+        onClick={state !== 'off' ? () => {
+          if (sessionRef.current) finishingSessions.add(sessionRef.current.signal);
+          stopListening();
+        } : startListening}
         className={buttonClassName || `flex h-9 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-white shadow-xl transition-all ${ isListening ? 'bg-red-500 hover:bg-red-600' : 'bg-zinc-700 hover:bg-zinc-700' }`}
-        aria-label={isListening ? 'Turn off subtitles' : 'Turn on subtitles'}
-        title={isListening ? 'Turn off subtitles' : 'Turn on subtitles'}
+        aria-label={state !== 'off' ? 'Turn off subtitles' : 'Turn on subtitles'}
+        title={state !== 'off' ? 'Turn off subtitles' : 'Turn on subtitles'}
       >
         <div
           className={`h-2.5 w-2.5 rounded-full ${ isListening ? 'animate-pulse bg-red-500' : 'bg-zinc-700' }`}
@@ -482,18 +162,191 @@ export function AudioCapture({
       </button>
 
       {error && (
-        <div className={`${statusClassName} bg-red-900/90 text-red-100`}>
+        <div role="alert" className={`${statusClassName} bg-red-900/90 text-red-100`}>
           {error}{isPlanUpgradeError(error) && <> <Link href="/pricing" className="font-semibold underline underline-offset-2">View higher plans</Link></>}
         </div>
       )}
 
-      {isListening && (
+      {state !== 'off' && (
         <div className={`${statusClassName} bg-zinc-700/90 text-zinc-300`}>
-          Listening...
+          {isListening ? 'Listening…' : 'Starting subtitles…'}
         </div>
       )}
     </div>
   );
+}
+
+async function captureSpeech(
+  meetingId: string, speaker: string, speakerId: string, signal: AbortSignal,
+  listening: () => void, failed: (cause: unknown) => void,
+) {
+  let recognition: BrowserSpeechRecognition | null = null;
+  let stream: MediaStream | undefined;
+  let recorder: MediaRecorder | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  let uploadQueue = Promise.resolve();
+  let queuedSegments = 0;
+  let segmentMs = RECORDER_SEGMENT_MS;
+  let usingRecorder = false;
+  const transport = new AbortController();
+
+  const releaseRecognition = () => {
+    if (!recognition) return;
+    recognition.onstart = recognition.onend = recognition.onerror = recognition.onresult = null;
+    try { recognition.abort(); } catch { /* Already stopped. */ }
+    recognition = null;
+  };
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    if (!finishingSessions.has(signal)) transport.abort();
+    releaseRecognition();
+    if (recorder?.state === 'recording') recorder.stop();
+    stream?.getTracks().forEach(track => track.stop());
+  }, { once: true });
+
+  async function upload(blob: Blob, durationSeconds: number) {
+    const form = new FormData();
+    form.append('audio', blob, 'chunk.' + getAudioExtension(blob.type));
+    form.append('meetingId', meetingId);
+    form.append('speakerName', speaker);
+    form.append('speakerId', speakerId);
+    form.append('durationSeconds', String(durationSeconds));
+    const started = performance.now();
+    const response = await fetch('/api/transcribe-audio', { method: 'POST', body: form, signal: transport.signal });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error || 'Server transcription failed. Turn subtitles on to retry.');
+    }
+    // Batch processing can be slower than a three-second clip. Keep the
+    // next clip long enough for the previous upload to finish.
+    segmentMs = Math.min(20000, Math.max(RECORDER_SEGMENT_MS, performance.now() - started));
+  }
+
+  function recordSegment() {
+    if (signal.aborted || !stream) return;
+    try {
+      const type = getSupportedAudioMimeType();
+      recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+      const current = recorder;
+      const started = performance.now();
+      const chunks: Blob[] = [];
+      current.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      current.onerror = () => failed(new Error('Microphone recording was interrupted. Turn subtitles on to retry.'));
+      current.onstop = () => {
+        clearTimeout(timer);
+        if (transport.signal.aborted) return;
+        if (chunks.length) {
+          const blob = new Blob(chunks, { type: current.mimeType || chunks[0].type });
+          const duration = Math.max(1, Math.round((performance.now() - started) / 1000));
+          queuedSegments++;
+          if (queuedSegments > 20) {
+            failed(new Error('Transcription is taking too long. Turn subtitles on to reconnect.'));
+            return;
+          }
+          uploadQueue = uploadQueue.then(async () => {
+            if (!transport.signal.aborted) await upload(blob, duration);
+          }).catch(failed).finally(() => { queuedSegments--; });
+        }
+        if (signal.aborted) return;
+        if (stream?.active) recordSegment();
+        else failed(new Error('The microphone disconnected. Select a microphone and try again.'));
+      };
+      current.start();
+      timer = setTimeout(() => { if (current.state === 'recording') current.stop(); }, segmentMs);
+    } catch (cause) { failed(cause); }
+  }
+
+  async function startRecorder() {
+    if (signal.aborted || usingRecorder) return;
+    usingRecorder = true;
+    clearTimeout(timer);
+    releaseRecognition();
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      throw new Error(window.isSecureContext === false ? 'Open the meeting over HTTPS to use the microphone.' : 'This browser cannot record microphone audio for subtitles.');
+    }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (signal.aborted) { stream.getTracks().forEach(track => track.stop()); return; }
+    for (const track of stream.getAudioTracks()) track.onended = () => failed(new Error('The microphone disconnected. Select a microphone and try again.'));
+    recordSegment();
+    listening();
+  }
+
+  type Caption = { text: string; final: boolean; timestamp: number };
+  const pending: Caption[] = [];
+  let lastTimestamp = 0;
+  const enqueue = (text: string, final: boolean) => {
+    lastTimestamp = Math.max(lastTimestamp + 1, Date.now());
+    pending.push({ text, final, timestamp: lastTimestamp });
+  };
+  let sending = false;
+  async function publish() {
+    if (sending) return;
+    sending = true;
+    try {
+      while (pending.length && !transport.signal.aborted) {
+        const caption = pending.shift()!;
+        const response = await fetch('/api/captions/publish', {
+          method: 'POST', signal: transport.signal, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ meetingId, speaker, speakerId, ...caption }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || 'Subtitles could not be shared. Turn subtitles on to retry.');
+        }
+      }
+    } catch (cause) { failed(cause); }
+    finally { sending = false; }
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) { await startRecorder(); return; }
+  try {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+    recognition.onstart = () => { clearTimeout(timer); listening(); };
+    let finalized = 0;
+    let quickEnds = 0;
+    let startedAt = Date.now();
+    recognition.onresult = event => {
+      if (signal.aborted) return;
+      listening();
+      let interim = '';
+      for (let i = Math.max(event.resultIndex, finalized); i < event.results.length; ++i) {
+        const result = event.results[i];
+        const text = result[0]?.transcript.trim();
+        if (!text) continue;
+        if (pending.length && !pending[pending.length - 1].final) pending.pop();
+        if (result.isFinal) {
+          enqueue(text, true);
+          finalized = i + 1;
+        } else interim += text + ' ';
+      }
+      if (interim) enqueue(interim.trim(), false);
+      void publish();
+    };
+    recognition.onerror = event => {
+      if (signal.aborted || event.error === 'no-speech') return;
+      if (event.error === 'not-allowed' || event.error === 'audio-capture') {
+        failed(new Error('Check microphone access for this site and select an available microphone, then turn subtitles on again.'));
+        return;
+      }
+      void startRecorder().catch(failed);
+    };
+    recognition.onend = () => {
+      if (signal.aborted) return;
+      finalized = 0;
+      quickEnds = Date.now() - startedAt < 1000 ? quickEnds + 1 : 0;
+      if (quickEnds >= 2) { void startRecorder().catch(failed); return; }
+      timer = setTimeout(() => {
+        startedAt = Date.now();
+        try { recognition?.start(); } catch { void startRecorder().catch(failed); }
+      }, 250);
+    };
+    timer = setTimeout(() => { void startRecorder().catch(failed); }, 12000);
+    recognition.start();
+  } catch { await startRecorder(); }
 }
 
 function getSupportedAudioMimeType() {
@@ -504,7 +357,7 @@ function getSupportedAudioMimeType() {
   // Safari records AAC in MP4, while Chromium is most reliable with Opus in
   // WebM. Choosing the native container avoids uploads that cannot be decoded
   // by the transcription service.
-  const isAppleWebKit = /applewebkit/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent);
+  const isAppleWebKit = /applewebkit/i.test(navigator.userAgent) && !/chrome|chromium|android/i.test(navigator.userAgent);
   const mimeTypes = isAppleWebKit ? APPLE_RECORDER_MIME_TYPES : RECORDER_MIME_TYPES;
   return mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 }

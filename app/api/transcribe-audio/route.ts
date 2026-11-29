@@ -5,7 +5,7 @@ import { requireCredits, requireFeatureAccess } from '@/lib/membership';
 
 const ASSEMBLYAI_API_KEY = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY || '';
 const ASSEMBLYAI_TRANSCRIBE_LANGUAGE = process.env.ASSEMBLYAI_TRANSCRIBE_LANGUAGE || process.env.AAI_TRANSCRIBE_LANGUAGE || '';
-const CAPTION_BACKEND_URL = (process.env.CAPTION_BACKEND_URL || process.env.MEETING_AI_CONTROL_URL || `http://localhost:${process.env.MEETING_AI_PORT || 4010}`).replace(/\/$/, '');
+import { captionBackendUrl } from '@/lib/caption-backend';
 
 type AssemblyAIUtterance = {
   text?: string;
@@ -134,8 +134,9 @@ async function postCaption(meetingId: string, text: string, speaker = 'You', spe
     timestamp: Date.now(),
   };
 
-  const response = await fetch(`${CAPTION_BACKEND_URL}/api/rooms/${encodeURIComponent(meetingId)}/captions`, {
+  const response = await fetch(`${captionBackendUrl}/api/rooms/${encodeURIComponent(meetingId)}/captions`, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });

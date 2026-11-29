@@ -29,6 +29,7 @@ export async function uploadSharedFile(file: File, meetingId: string, progress: 
       throw new Error('The upload server returned an invalid upload configuration.');
     }
     let chunkBytes = upload.chunkBytes;
+    let retries = 0;
     for (let offset = 0; offset < file.size;) {
       if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
       const end = Math.min(file.size, offset + chunkBytes);
@@ -36,7 +37,15 @@ export async function uploadSharedFile(file: File, meetingId: string, progress: 
         method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' },
         body: file.slice(offset, end),
         signal,
+      }).catch((error) => {
+        if (signal?.aborted || retries >= 2) throw error;
+        return null;
       });
+      if (retries < 2 && (!response || [408, 429, 500, 502, 503, 504].includes(response.status))) {
+        await response?.body?.cancel();
+        await new Promise(resolve => setTimeout(resolve, 250 * ++retries));
+        continue;
+      }
       // A proxy may have a lower request-body limit than the app. A 413 means
       // this request was rejected; retry the same offset with fewer bytes.
       if (response.status === 413 && end - offset > 64 * 1024) {
@@ -44,8 +53,12 @@ export async function uploadSharedFile(file: File, meetingId: string, progress: 
         chunkBytes = Math.max(64 * 1024, Math.floor((end - offset) / 2));
         continue;
       }
-      const result = await uploadResponse(response, 'Upload failed');
+      // The original PUT may have committed even though its reply was lost.
+      const result = retries && response.status === 409
+        ? await response.json()
+        : await uploadResponse(response, 'Upload failed');
       if (result.offset !== end) throw new Error('The server did not confirm the uploaded bytes. Please try again.');
+      retries = 0;
       offset = result.offset;
       progress(Math.round(result.offset / file.size * 100));
     }

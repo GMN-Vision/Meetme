@@ -143,7 +143,9 @@ function createServer() {
 
     if (requestUrl.pathname.startsWith('/api/rooms/')) {
       const parts = requestUrl.pathname.split('/').filter(Boolean);
-      const meetingId = parts[2];
+      let meetingId;
+      try { meetingId = decodeURIComponent(parts[2] || ''); }
+      catch { response.writeHead(400); response.end(); return; }
       const action = parts[3];
 
       if (!meetingId) {
@@ -180,7 +182,9 @@ function createServer() {
       if (request.method === 'GET' && action === 'captions') {
         try {
           const since = Number(requestUrl.searchParams.get('since') || '0');
+          const after = Number(requestUrl.searchParams.get('after') || '0');
           const history = getCaptionHistory(meetingId)
+            .filter((item) => !after || item.receivedAt > after)
             .filter((item) => !since || (typeof item.timestamp === 'number' && item.timestamp > since));
 
           response.writeHead(200, { 'Content-Type': 'application/json' });

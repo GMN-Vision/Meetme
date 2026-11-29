@@ -90,6 +90,27 @@ test('only the host shares completed transcripts with server-recorded meeting pa
   assert.deepEqual(updates[0].update.$set.sharedWith, ['participant@example.com']);
 });
 
+test('refreshing the host page checkpoints pending lines and allows further speech', async () => {
+  const writes = [];
+  const route = load('app/api/transcripts/route.ts', {
+    'next-auth': { getServerSession: async () => ({ user: { email: 'host@example.com' } }) },
+    '@/lib/auth-options': {}, '@/lib/db': async () => {},
+    '@/models/Meeting': { findOne: async () => ({ hostEmail: 'host@example.com' }) },
+    '@/models/MeetingMember': {}, '@/models/MeetingTranscript': {},
+    '@/lib/meeting-transcript': { checkpointTranscript: async (_meeting, lines, complete = false) => writes.push({ lines, complete }) },
+  });
+  for (const [action, text] of [['checkpoint', 'Before refresh'], ['complete', 'After refresh']]) {
+    const response = await route.POST(new Request('https://app/api/transcripts', {
+      method: 'POST', body: JSON.stringify({ meetingId: 'room', action, lines: [{ text }] }),
+    }));
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(writes, [
+    { lines: [{ text: 'Before refresh' }], complete: false },
+    { lines: [{ text: 'After refresh' }], complete: true },
+  ]);
+});
+
 test('transcript library scopes shared access and does not return recipient email addresses', async () => {
   let filter;
   const route = load('app/api/transcripts/route.ts', {

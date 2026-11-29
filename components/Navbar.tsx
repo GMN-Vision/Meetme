@@ -106,35 +106,28 @@ export function Navbar() {
     let cancelled = false;
     setMembershipResolved(false);
 
-    fetch('/api/billing/subscription', { credentials: 'include' })
+    fetch('/api/billing/subscription', { credentials: 'include', cache: 'no-store' })
       .then(async (response) => {
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok || !body.subscription) {
-          return null;
-        }
-
-        return body.subscription as Membership;
+        if (!response.ok) throw new Error('Subscription unavailable');
+        const body = await response.json();
+        return body.subscription as Membership | null;
       })
       .then((nextMembership) => {
         if (!cancelled) {
           setMembership(nextMembership);
+          setMembershipResolved(true);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setMembership(null);
         }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMembershipResolved(true);
-        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [status]);
+  }, [status, session?.user?.email]);
 
   useEffect(() => {
 
@@ -235,7 +228,7 @@ export function Navbar() {
   };
 
   const currentPlanRank = membership?.active ? PLAN_RANK[membership.plan] : -1;
-  const canUseCaptions = currentPlanRank >= PLAN_RANK.pro;
+  const canUseCaptions = isLoggedIn && (!membershipResolved || (session?.user as any)?.role === 'admin' || currentPlanRank >= PLAN_RANK.pro);
 
   const canUseLivestream = currentPlanRank >= PLAN_RANK.business;
 

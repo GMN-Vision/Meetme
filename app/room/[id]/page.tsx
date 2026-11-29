@@ -12,7 +12,8 @@ import { useSession } from 'next-auth/react';
 import { normalizeJitsiRoomName } from '../../../lib/jitsi-room';
 import { startMeetingAccessHeartbeat } from '../../../lib/meeting-access-client';
 import { getJitsiToolbarButtons, JITSI_SCREEN_REQUEST_EVENT } from '@/lib/jitsi-features';
-import { consumeClientApproval, requestMeetingApproval, waitForMeetingApproval } from '@/lib/meeting-approval-client';
+import { consumeClientApproval, requestMeetingApproval, setMeetingApprovalToken, waitForMeetingApproval } from '@/lib/meeting-approval-client';
+import { nanoid } from 'nanoid';
 import JitsiPresentationControls from '@/components/JitsiPresentationControls';
 import VideoPlaylistPanel from '@/components/VideoPlaylistPanel';
 import FileShare from '@/components/FileShare';
@@ -57,6 +58,11 @@ const speakerColors = [
 
 export default function RoomPage() {
   const params = useParams();
+  const id = params.id as string;
+  return <MeetingRoom key={id} rawMeetingId={id} />;
+}
+
+function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   const router = useRouter();
   const { data: session, status } = useSession();
   const [guestName, setGuestName] = useState('');
@@ -92,7 +98,6 @@ export default function RoomPage() {
   const livePersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const checkpointedLineCountRef = useRef(0);
 
-  const rawMeetingId = params.id as string;
   const meetingId = decodeURIComponent(rawMeetingId || '').trim();
   const jitsiRoomName = normalizeJitsiRoomName(meetingId);
   const displayRoomName = meeting?.title?.trim() || meetingId;
@@ -122,6 +127,8 @@ export default function RoomPage() {
     stopRecording,
     loading: recordingLoading,
     error: recordingError,
+    failureReason: recordingFailure,
+    unavailableReason: recordingUnavailable,
     elapsedTime: recordingElapsedTime,
     clearError: clearRecordingError,
   } = useRecording(meetingId);
@@ -129,7 +136,7 @@ export default function RoomPage() {
   useEffect(() => {
     // Each tab owns its presence. Shared display names/accounts must not let
     // one participant's leave request remove another participant's heartbeat.
-    setParticipantKey(`participant:${crypto.randomUUID()}`);
+    setParticipantKey(`participant:${nanoid()}`);
   }, [meetingId]);
 
   useEffect(() => {
@@ -217,13 +224,7 @@ export default function RoomPage() {
             // Meeting access still works if browser storage is unavailable.
           }
         }
-        if (typeof accessData.approvalToken === 'string' && accessData.approvalToken) {
-          try { localStorage.setItem(`melanam:meeting-approval:${meetingId}`, accessData.approvalToken); }
-          catch { /* The approval request will explain if browser storage is unavailable. */ }
-        } else {
-          try { localStorage.removeItem(`melanam:meeting-approval:${meetingId}`); }
-          catch { /* Browser storage is optional. */ }
-        }
+        setMeetingApprovalToken(meetingId, accessData.approvalToken);
         setSessionEndsAt(accessData.sessionEndsAt || null);
         setAccessGranted(true);
 
@@ -295,7 +296,10 @@ export default function RoomPage() {
     const monitor = startMeetingAccessHeartbeat({
       meetingId,
       participantKey,
-      onSession: setSessionEndsAt,
+      onSession: (endsAt, token) => {
+        setSessionEndsAt(endsAt);
+        if (token) setMeetingApprovalToken(meetingId, token);
+      },
       onDenied: (message) => {
         setDurationNotice(message);
         apiRef.current?.executeCommand?.('hangup');
@@ -323,12 +327,14 @@ export default function RoomPage() {
 
     window.addEventListener('online', checkAccess);
     document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('pagehide', leave);
+    const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) leave(); };
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       monitor.stop();
       window.removeEventListener('online', checkAccess);
       document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pagehide', onPageHide);
+      setMeetingApprovalToken(meetingId);
       leave();
     };
   }, [accessGranted, meetingId, participantKey]);
@@ -353,13 +359,15 @@ export default function RoomPage() {
     return [...finalEntries, ...partialEntries].sort((left, right) => left.timestamp - right.timestamp);
   }, []);
 
-  const completeTranscript = useCallback(async (keepalive = false) => {
+  const completeTranscript = useCallback(async (keepalive = false, action: 'complete' | 'checkpoint' = 'complete') => {
     if (!isMeetingHost) return;
-    const snapshot = getTranscriptSnapshot(true);
-    const lines = keepalive ? snapshot.slice(checkpointedLineCountRef.current) : snapshot;
+    // Checkpoint counts follow arrival order. Different speakers can have different clocks.
+    const lines = keepalive ? transcriptEntriesRef.current.slice(checkpointedLineCountRef.current) : getTranscriptSnapshot(true);
+    if (keepalive && action === 'complete') lines.push(...partialTranscriptRef.current.values());
+    if (action === 'checkpoint' && !lines.length) return;
     const response = await fetch('/api/transcripts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive,
-      body: JSON.stringify({ action: 'complete', meetingId, lines }),
+      body: JSON.stringify({ action, meetingId, lines }),
     });
     if (!response.ok) throw new Error('Could not finish saving the transcript. Please try again.');
   }, [getTranscriptSnapshot, isMeetingHost, meetingId]);
@@ -371,7 +379,7 @@ export default function RoomPage() {
   }, []);
 
   useEffect(() => {
-    const onPageHide = () => { void completeTranscript(true).catch(console.warn); };
+    const onPageHide = () => { void completeTranscript(true, 'checkpoint').catch(console.warn); };
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
   }, [completeTranscript]);
@@ -543,7 +551,10 @@ export default function RoomPage() {
 
     if (!endForAllRef.current) {
       if (hasPendingCaptions) {
-        await persistAIResults(undefined, { signal: AbortSignal.timeout(4000) });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        try { await persistAIResults(undefined, { signal: controller.signal }); }
+        finally { clearTimeout(timeout); }
       }
       router.push(fallbackRoute);
       return;
@@ -678,9 +689,9 @@ export default function RoomPage() {
 
   const handleRecordingRequested = useCallback(() => {
     if (recordingLoading) return;
-    if (recordingStatus === 'recording' && canStop) {
+    if ((recordingStatus === 'recording' || recordingStatus === 'starting') && canStop) {
       void stopRecording(meetingId);
-    } else if (recordingStatus === 'idle' || recordingStatus === 'ready' || recordingStatus === 'failed') {
+    } else if (['idle', 'ready', 'failed', 'expired'].includes(recordingStatus)) {
       void startRecording(meetingId);
     }
   }, [canStop, meetingId, recordingLoading, recordingStatus, startRecording, stopRecording]);
@@ -883,6 +894,15 @@ export default function RoomPage() {
           </div>
         </div>
       </div>}
+      {canMountJitsi && isMeetingHost && recordingEnabled && (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={handleRecordingRequested} disabled={recordingLoading || (!canStop && Boolean(recordingUnavailable))}
+            className="button-secondary px-3 py-2 text-xs disabled:opacity-60">
+            {recordingStatus === 'processing' ? 'Processing recording…' : canStop ? 'Stop recording' : 'Start recording'}
+          </button>
+          {(recordingFailure || recordingUnavailable) && <span role="status" className="text-xs text-amber-300">{recordingUnavailable || recordingFailure}</span>}
+        </div>
+      )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,19rem)]">
         <aside id="room-video-playlist" aria-label="Video playlist sidebar" className={`${isPlaylistOpen ? 'block' : 'hidden'} order-3 min-w-0 xl:order-none xl:block`}>
           <VideoPlaylistPanel meetingId={meetingId} addedBy={userEmail || guestName} isHost={isMeetingHost} className="room-glass-panel room-side-scroll" onClose={() => setIsPlaylistOpen(false)} />
@@ -918,6 +938,7 @@ export default function RoomPage() {
                 isHost={isMeetingHost}
               />
               <CaptionOverlay
+                key={meetingId}
                 meetingId={meetingId}
                 portalTarget={captionPortalTarget}
                 onCaption={handleCaptionPersist}
@@ -968,7 +989,7 @@ export default function RoomPage() {
                 keyNotes={aiResults?.keyNotes || []}
                 keyDecisions={aiResults?.keyDecisions || []}
                 actionItems={aiResults?.actionItems || []}
-                transcript={[]}
+                transcript={isMeetingHost ? aiResults?.transcript || [] : []}
                 speakerLabels={aiResults?.speakerLabels || []}
               />
               <div className="mt-6">

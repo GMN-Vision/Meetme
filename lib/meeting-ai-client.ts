@@ -86,6 +86,16 @@ function uniqueNonEmpty(values: Array<string | null | undefined>): string[] {
   return Array.from(seen);
 }
 
+function reachableBrowserUrl(value: string) {
+  if (typeof window === 'undefined') return true;
+  try {
+    const url = new URL(value);
+    const loopback = (host: string) => /^(localhost|127\.[\d.]+|\[::1\])$/i.test(host);
+    return !(loopback(url.hostname) && !loopback(window.location.hostname))
+      && !(window.location.protocol === 'https:' && ['http:', 'ws:'].includes(url.protocol));
+  } catch { return false; }
+}
+
 export function resolveMeetingAiSocketUrls(meetingId: string): string[] {
   const configuredSocketUrl = process.env.NEXT_PUBLIC_MEETING_AI_WS_URL?.trim();
   const configuredControlUrl = process.env.NEXT_PUBLIC_MEETING_AI_CONTROL_URL?.trim();
@@ -96,7 +106,7 @@ export function resolveMeetingAiSocketUrls(meetingId: string): string[] {
     buildDefaultMeetingAiSocketUrl(meetingId),
   ]);
 
-  return candidates;
+  return candidates.filter(reachableBrowserUrl);
 }
 
 export function resolveMeetingAiSocketUrl(meetingId: string): string {
@@ -105,12 +115,12 @@ export function resolveMeetingAiSocketUrl(meetingId: string): string {
 
 export function resolveMeetingAiHttpUrl(): string {
   const configuredControlUrl = process.env.NEXT_PUBLIC_MEETING_AI_CONTROL_URL?.trim();
-  if (configuredControlUrl) {
+  if (configuredControlUrl && reachableBrowserUrl(toHttpUrl(configuredControlUrl))) {
     return toHttpUrl(configuredControlUrl);
   }
 
   const configuredSocketUrl = process.env.NEXT_PUBLIC_MEETING_AI_WS_URL?.trim();
-  if (configuredSocketUrl) {
+  if (configuredSocketUrl && reachableBrowserUrl(toHttpUrl(configuredSocketUrl))) {
     return toHttpUrl(configuredSocketUrl);
   }
 

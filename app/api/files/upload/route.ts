@@ -69,9 +69,9 @@ export async function PUT(req: Request) {
     if (!Number.isSafeInteger(offset) || offset < 0) return NextResponse.json({ error: 'Invalid offset' }, { status: 400 });
     await dbConnect();
     return await withStorageLock(key, async () => {
-      const file = await SharedFile.findOne({ path: key, ownerEmail: user.email, ready: false, expiresAt: { $gt: new Date() } });
-      if (!file) return NextResponse.json({ error: 'Upload not found or expired' }, { status: 404 });
-      if (offset !== file.offset) return NextResponse.json({ error: 'Upload offset mismatch' }, { status: 409 });
+      const file = await SharedFile.findOne({ path: key, ownerEmail: user.email });
+      if (!file || (!file.ready && file.expiresAt <= new Date())) return NextResponse.json({ error: 'Upload not found or expired' }, { status: 404 });
+      if (file.ready || offset !== file.offset) return NextResponse.json({ error: 'Upload offset mismatch', offset: file.offset }, { status: 409 });
       if (!req.body) return NextResponse.json({ error: 'Missing file data' }, { status: 400 });
       const reader = req.body.getReader();
       const handle = await open(diskPath(key), 'r+');

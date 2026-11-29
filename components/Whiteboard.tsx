@@ -28,6 +28,11 @@ interface WhiteboardProps {
   closeRequestId?: number;
 }
 
+function sharedAppState(state: ExcalidrawInitialDataState['appState'] = {}) {
+  const { viewBackgroundColor, gridSize, gridStep, gridModeEnabled } = state;
+  return { viewBackgroundColor, gridSize, gridStep, gridModeEnabled };
+}
+
 export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: WhiteboardProps) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +40,7 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
   const [isClosing, setIsClosing] = useState(false);
   const [status, setStatus] = useState('Loading whiteboard...');
   const [scene, setScene] = useState<WhiteboardScene | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const elementsRef = useRef<ExcalidrawInitialDataState['elements']>([]);
   const appStateRef = useRef<ExcalidrawInitialDataState['appState']>({});
@@ -45,73 +51,19 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
   const saveQueuedRef = useRef(false);
   const savePromiseRef = useRef<Promise<void> | null>(null);
   const saveTimerRef = useRef<number | null>(null);
-  const excalidrawApiRef = useRef<any>(null);
+  const initialized = useRef(false);
   const closeInFlightRef = useRef(false);
   // A close request can have been handled by a previous Whiteboard instance.
   // Treat the ID supplied at mount as already handled so reopening the board
   // does not immediately process that stale request and close itself.
   const handledCloseRequestRef = useRef(closeRequestId);
 
-  const sanitizeAppState = (appState: ExcalidrawInitialDataState['appState']) => {
-    const { collaborators, ...rest } = (appState || {}) as Record<string, unknown>;
-    return rest;
-  };
-
-  const syncSceneFromApi = () => {
-    const api = excalidrawApiRef.current;
-
-    if (!api) {
-      console.warn('[whiteboard] ⚠️ syncSceneFromApi: No API available');
-      return;
-    }
-
-    const newElements = api.getSceneElements?.();
-    const newAppState = api.getAppState?.();
-    const newFiles = api.getFiles?.();
-    
-    // CRITICAL: Only update refs if we got valid data from API
-    // This prevents overwriting saved elements with empty arrays from failed API calls
-    const hasValidElements = Array.isArray(newElements) && newElements.length > 0;
-    const hasValidAppState = newAppState && typeof newAppState === 'object';
-    
-    console.log('[whiteboard] 🔄 syncSceneFromApi:', {
-      elementsFromAPI: newElements?.length || 0,
-      appStateFromAPI: Object.keys(newAppState || {}).length,
-      filesFromAPI: Object.keys(newFiles || {}).length,
-      hadValidData: hasValidElements || hasValidAppState,
-    });
-
-    // Only update if we have valid data - don't overwrite good cached data with empty results
-    if (hasValidElements) {
-      elementsRef.current = newElements;
-    }
-    if (hasValidAppState) {
-      appStateRef.current = newAppState;
-    }
-    if (newFiles) {
-      filesRef.current = newFiles;
-    }
-  };
-
-  const serializeSnapshot = () => {
-    syncSceneFromApi();
-
-    const snapshot = JSON.stringify({
-      meetingId,
-      elements: elementsRef.current,
-      appState: sanitizeAppState(appStateRef.current),
-      files: filesRef.current || {},
-    });
-    
-    console.log('[whiteboard] 📸 SNAPSHOT created:', {
-      elementsCount: elementsRef.current?.length || 0,
-      appStateKeys: Object.keys(appStateRef.current || {}).length,
-      filesCount: Object.keys(filesRef.current || {}).length,
-      snapshotSize: snapshot.length,
-    });
-
-    return snapshot;
-  };
+  const serializeSnapshot = () => JSON.stringify({
+    meetingId,
+    elements: elementsRef.current,
+    appState: sharedAppState(appStateRef.current),
+    files: filesRef.current || {},
+  });
 
   const schedulePersistScene = () => {
     if (saveTimerRef.current) {
@@ -119,12 +71,12 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
     }
 
     saveTimerRef.current = window.setTimeout(() => {
-      void persistScene();
+      void persistScene().catch(() => {});
     }, 500);
   };
 
   const persistSceneOnExit = () => {
-    if (!meetingId) {
+    if (!meetingId || !initialized.current) {
       return;
     }
 
@@ -135,14 +87,7 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
 
     const snapshot = serializeSnapshot();
 
-    // Don't save empty snapshot - protect against clearing previously saved data
-    // This can happen when the component is unmounting and API is no longer available
-    const snapshotObj = JSON.parse(snapshot);
-    if (!snapshotObj.elements || snapshotObj.elements.length === 0) {
-      console.log('[whiteboard] ⏭️ Skipping exit save - no elements to persist. Protecting existing data.');
-      return;
-    }
-
+    if (saveInFlightRef.current || new Blob([snapshot]).size > 60_000) return;
     if (snapshot === lastSavedSnapshotRef.current) {
       console.log('[whiteboard] ⏭️ Exit save skipped - no changes since last save');
       return;
@@ -204,7 +149,10 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
           throw new Error(errMsg);
         }
 
-        const loadedScene = body?.whiteboard || null;
+        if (!body || typeof body !== 'object' || !('whiteboard' in body) || (body.whiteboard !== null && !Array.isArray(body.whiteboard?.elements))) {
+          throw new Error('The server returned an unreadable whiteboard. Try loading it again.');
+        }
+        const loadedScene = body.whiteboard;
         console.log('[whiteboard] 📦 LOADED SCENE:', {
           exists: !!loadedScene,
           elementsCount: loadedScene?.elements?.length || 0,
@@ -212,24 +160,12 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
           filesKeys: Object.keys(loadedScene?.files || {}).length,
           updatedAt: loadedScene?.updatedAt,
         });
-        const nextScene: WhiteboardScene = loadedScene
-          ? {
-              meetingId: String(loadedScene.meetingId || meetingId),
-              elements: (loadedScene.elements || []) as ExcalidrawInitialDataState['elements'],
-              appState: {
-                collaborators: [],
-                ...(loadedScene.appState || {}),
-              },
-              files: loadedScene.files || {},
-            }
-          : {
-              meetingId,
-              elements: [],
-              appState: {
-                collaborators: [],
-              },
-              files: {},
-            };
+        const nextScene: WhiteboardScene = {
+          meetingId,
+          elements: Array.isArray(loadedScene?.elements) ? loadedScene.elements : [],
+          appState: sharedAppState(loadedScene?.appState || {}),
+          files: loadedScene?.files || {},
+        };
 
         elementsRef.current = nextScene.elements;
         appStateRef.current = nextScene.appState;
@@ -257,21 +193,14 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
     return () => {
       active = false;
     };
-  }, [meetingId, whiteboardUrl]);
+  }, [meetingId, whiteboardUrl, loadAttempt]);
 
   const persistScene = async (flushQueued = false): Promise<void> => {
-    if (!meetingId) {
-      return;
-    }
-
+    if (!initialized.current) return;
     if (saveInFlightRef.current) {
       saveQueuedRef.current = true;
       await savePromiseRef.current;
-
-      if (flushQueued) {
-        await persistScene(true);
-      }
-
+      if (flushQueued) await persistScene(true);
       return;
     }
 
@@ -331,6 +260,7 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
       const msg = saveError?.message || 'Autosave failed';
       console.error('[whiteboard] final error:', msg);
       setStatus(msg);
+      throw saveError;
     } finally {
       saveInFlightRef.current = false;
       savePromiseRef.current = null;
@@ -351,15 +281,21 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
     closeInFlightRef.current = true;
     setIsClosing(true);
     setStatus('Saving before close...');
-    syncSceneFromApi();
+    if (!initialized.current) { onClose(); return; }
 
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
 
-    await persistScene(true);
-    onClose();
+    try {
+      await persistScene(true);
+      onClose();
+    } catch {
+      closeInFlightRef.current = false;
+      setIsClosing(false);
+      setStatus('Could not save changes. Check your connection and try closing again.');
+    }
   };
 
   useEffect(() => {
@@ -377,12 +313,12 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
     }
 
     const intervalId = window.setInterval(() => {
-      void persistScene();
+      void persistScene().catch(() => {});
     }, 5000);
 
     return () => {
       window.clearInterval(intervalId);
-      void persistScene(true);
+      void persistScene(true).catch(() => {});
     };
   }, [error, isLoaded]);
 
@@ -425,6 +361,10 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
         <div className="max-w-md space-y-3">
           <p className="text-lg font-semibold text-white">Whiteboard unavailable</p>
           <p className="text-sm text-zinc-300">{error}</p>
+          <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}
+            className="mr-2 rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-white">
+            Retry
+          </button>
           <button
             onClick={onClose}
             className="rounded-full border border-white/15 bg-zinc-900/10 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-900/15"
@@ -466,9 +406,8 @@ export function Whiteboard({ meetingId, onClose, closeRequestId = 0 }: Whiteboar
         appStateRef.current = appState;
         filesRef.current = files || {};
       }}
-      onApiReady={(api) => {
-        excalidrawApiRef.current = api;
-      }}
+      onApiReady={() => { initialized.current = true; }}
+      hasPendingSave={() => saveInFlightRef.current || serializeSnapshot() !== lastSavedSnapshotRef.current}
     />
   );
 }
@@ -488,6 +427,7 @@ function CollaborativeWhiteboard({
   schedulePersistScene,
   onSceneChange,
   onApiReady,
+  hasPendingSave,
 }: {
   meetingId: string;
   onClose: () => void;
@@ -507,6 +447,7 @@ function CollaborativeWhiteboard({
     files: ExcalidrawInitialDataState['files']
   ) => void;
   onApiReady: (api: any) => void;
+  hasPendingSave: () => boolean;
 }) {
   const appliedRemoteSnapshotRef = useRef('');
   const lastLocalChangeAtRef = useRef(0);
@@ -523,17 +464,19 @@ function CollaborativeWhiteboard({
 
   useEffect(() => {
     let active = true;
+    let polling = false;
 
     const applyRemoteScene = async () => {
-      if (Date.now() - lastLocalChangeAtRef.current < 1200) {
+      if (polling || !excalidrawApiRef.current || Date.now() - lastLocalChangeAtRef.current < 1200 || hasPendingSave()) {
         return;
       }
 
+      polling = true;
       try {
         const response = await fetch(whiteboardUrl, { cache: 'no-store' });
         const body = await response.json().catch(() => ({}));
 
-        if (!active || !response.ok) {
+        if (!active || !response.ok || hasPendingSave()) {
           return;
         }
 
@@ -547,7 +490,7 @@ function CollaborativeWhiteboard({
         const persistedSnapshot = JSON.stringify({
           meetingId,
           elements: nextScene.elements || [],
-          appState: nextScene.appState || {},
+          appState: sharedAppState(nextScene.appState),
           files: nextScene.files || {},
         });
 
@@ -556,26 +499,25 @@ function CollaborativeWhiteboard({
           return;
         }
 
-        lastRemoteVersionRef.current = nextRemoteVersion;
-        appliedRemoteSnapshotRef.current = persistedSnapshot;
         isApplyingRemoteRef.current = true;
-        excalidrawApiRef.current?.updateScene({
+        const api = excalidrawApiRef.current;
+        const files = Object.values(nextScene.files || {});
+        if (files.length) api.addFiles(files);
+        api.updateScene({
           elements: nextScene.elements || [],
-          appState: {
-            collaborators: [],
-            ...(nextScene.appState || {}),
-          },
-          files: nextScene.files || {},
+          appState: sharedAppState(nextScene.appState),
         });
-        onSceneChange(nextScene.elements || [], nextScene.appState || {}, nextScene.files || {});
+        appliedRemoteSnapshotRef.current = persistedSnapshot;
+        onSceneChange(nextScene.elements || [], sharedAppState(nextScene.appState), nextScene.files || {});
         onRemoteSceneApplied(persistedSnapshot, nextRemoteVersion);
         setStatus('Live update received');
         window.setTimeout(() => {
           isApplyingRemoteRef.current = false;
         }, 150);
       } catch (err) {
+        isApplyingRemoteRef.current = false;
         console.warn('[whiteboard] realtime sync failed:', err);
-      }
+      } finally { polling = false; }
     };
 
     const intervalId = window.setInterval(() => {
@@ -586,7 +528,7 @@ function CollaborativeWhiteboard({
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [lastRemoteVersionRef, meetingId, onRemoteSceneApplied, onSceneChange, setStatus, whiteboardUrl]);
+  }, [lastRemoteVersionRef, meetingId, onRemoteSceneApplied, onSceneChange, setStatus, whiteboardUrl, hasPendingSave]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-zinc-950 text-white">

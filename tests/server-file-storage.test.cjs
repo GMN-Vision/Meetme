@@ -40,7 +40,7 @@ test('server uploads reserve quota, enforce ownership and offsets, stream downlo
     '@/lib/db': async () => {}, '@/models/SharedFile': model,
     'next-auth': { getServerSession: async () => email ? { user: { email } } : null },
     '@/lib/auth-options': { authOptions: {} },
-    '@/models/Meeting': { exists: async () => false },
+    '@/models/Meeting': { exists: async () => false, findOne: async () => ({ hostEmail: 'owner@example.com' }) },
     '@/lib/supabaseServer': { supabaseServer: {} },
     '@/lib/workspace-usage': {
       getWorkspaceQuota: async () => quota,

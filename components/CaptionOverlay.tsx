@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { resolveMeetingAiHttpUrl, resolveMeetingAiSocketUrl, resolveMeetingAiSocketUrls } from '@/lib/meeting-ai-client';
+import { resolveMeetingAiSocketUrl, resolveMeetingAiSocketUrls } from '@/lib/meeting-ai-client';
+import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
 
 /** Caption data shown over the meeting video. */
 type Caption = {
@@ -109,7 +110,7 @@ function captionReducer(state: Caption[], action: any): Caption[] {
       if (lastCaption && 
           lastCaption.speakerId === speakerId && 
           !lastCaption.isFinal &&
-          lastCaption.text === text) {
+          !isFinal && lastCaption.text === text) {
         return queue.map((c, i) =>
           i === queue.length - 1
             ? {
@@ -212,11 +213,12 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
   const attemptRef = useRef(0);
   const portalElRef = useRef<HTMLElement | null>(null);
   const captionDispatchRef = useRef<{ dispatch: (action: any) => void } | null>(null);
-  const lastProcessedIdRef = useRef<string | null>(null);
+  const processedIdsRef = useRef(new Set<string>());
   const socketRef = useRef<WebSocket | null>(null);
   const successfulSocketUrlRef = useRef<string | null>(null);
   const lastHistoryTimestampRef = useRef(0);
-  const historyPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const handlers = useRef({ onCaption, onSummary });
+  useEffect(() => { handlers.current = { onCaption, onSummary }; }, [onCaption, onSummary]);
 
   // Initialize caption dispatcher
   useEffect(() => {
@@ -268,7 +270,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
             timestamp: Date.now(),
           };
 
-          onSummary?.(summaryPayload);
+          handlers.current.onSummary?.(summaryPayload);
 
           window.dispatchEvent(
             new CustomEvent('open-ai-summary', {
@@ -294,7 +296,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     if (payload.type === 'cleared') {
       console.log('[captions] 🗑️  Captions cleared');
       lastSpeakerIdRef.current = null;
-      lastProcessedIdRef.current = null;
+      processedIdsRef.current.clear();
       lastHistoryTimestampRef.current = 0;
       captionDispatchRef.current?.dispatch({ type: 'CLEAR' });
       return;
@@ -313,17 +315,17 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     const speakerId = payload.speakerId || payload.speaker || 'speaker';
     const speakerName = payload.speaker || (speakerId === 'speaker' ? 'Speaker' : `Speaker ${speakerId}`);
     const captionTimestamp = typeof payload.timestamp === 'number' ? payload.timestamp : Date.now();
-    const eventId = `${speakerId}-${captionTimestamp}-${payload.text}`;
+    const eventId = JSON.stringify([speakerId, captionTimestamp, Boolean(payload.final), payload.text]);
 
-    if (lastProcessedIdRef.current === eventId) {
+    if (processedIdsRef.current.has(eventId)) {
       console.log('[captions] ℹ️  Ignoring duplicate caption');
       return;
     }
 
-    lastProcessedIdRef.current = eventId;
-    lastHistoryTimestampRef.current = Math.max(lastHistoryTimestampRef.current, captionTimestamp);
+    processedIdsRef.current.add(eventId);
+    if (processedIdsRef.current.size > 256) processedIdsRef.current.delete(processedIdsRef.current.values().next().value!);
 
-    onCaption?.({
+    handlers.current.onCaption?.({
       text: String(payload.text || '').trim(),
       speaker: speakerName,
       speakerId,
@@ -404,7 +406,10 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
         return;
       }
 
-      const socket = new WebSocket(currentUrl);
+      if (typeof WebSocket === 'undefined') return;
+      let socket: WebSocket;
+      try { socket = new WebSocket(currentUrl); }
+      catch { scheduleReconnect(); return; }
       socketRef.current = socket;
       let retryScheduled = false;
 
@@ -431,6 +436,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       });
 
       socket.addEventListener('message', (event) => {
+        if (disposed || socketRef.current !== socket) return;
         try {
           const payload = JSON.parse(event.data) as CaptionMessage;
           processIncomingCaptionMessage(payload);
@@ -466,21 +472,17 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       return;
     }
 
-    let disposed = false;
+    const controller = new AbortController();
     let inFlight = false;
 
     const pollHistory = async () => {
-      if (inFlight || socketRef.current?.readyState === WebSocket.OPEN) return;
+      if (inFlight) return;
       inFlight = true;
       try {
-        const baseUrl = resolveMeetingAiHttpUrl();
-        if (!baseUrl) {
-          return;
-        }
-
-        const since = lastHistoryTimestampRef.current > 0 ? `?since=${lastHistoryTimestampRef.current}` : '';
-        const response = await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(meetingId)}/captions${since}`, {
-          cache: 'no-store',
+        const query = new URLSearchParams({ meetingId, after: String(lastHistoryTimestampRef.current) });
+        const response = await fetch(`/api/captions/history?${query}`, {
+          cache: 'no-store', signal: controller.signal,
+          headers: { Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
         });
 
         if (!response.ok) {
@@ -491,11 +493,12 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
         const history = Array.isArray(data?.captions) ? data.captions : [];
 
         for (const item of history) {
-          if (disposed) {
+          if (controller.signal.aborted) {
             return;
           }
 
           processIncomingCaptionMessage(item);
+          if (Number.isFinite(item.receivedAt)) lastHistoryTimestampRef.current = Math.max(lastHistoryTimestampRef.current, item.receivedAt);
         }
       } catch {
         // polling fallback is best-effort only
@@ -505,17 +508,14 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     };
 
     pollHistory();
-    const timer = setInterval(pollHistory, 1000);
-    historyPollTimerRef.current = timer;
+    // Backfill on each connection, including captions spoken while reconnecting.
+    const timer = connected ? undefined : setInterval(pollHistory, 1500);
 
     return () => {
-      disposed = true;
+      controller.abort();
       clearInterval(timer);
-      if (historyPollTimerRef.current === timer) {
-        historyPollTimerRef.current = null;
-      }
     };
-  }, [captionsEnabled, meetingId]);
+  }, [captionsEnabled, connected, meetingId]);
 
   // Auto-fade timer
   useEffect(() => {

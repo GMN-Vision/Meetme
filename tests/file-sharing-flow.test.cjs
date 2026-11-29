@@ -104,6 +104,7 @@ test('multi-chunk upload becomes visible in another participant view and downloa
         assert.deepEqual((await listing()).files, [], 'participant cannot see a partial upload');
         assert.equal((await participantFetch(`/api/files/download?path=${encodeURIComponent(uploadPath)}`)).status, 404);
       }
+      if (chunkCount === 1 || chunkCount === 4) throw new TypeError('Lost response after commit');
     }
     return response;
   };
@@ -111,7 +112,7 @@ test('multi-chunk upload becomes visible in another participant view and downloa
   const file = new Blob([bytes]); file.name = 'meeting notes + résumé.pdf';
   const progress = [];
   await load('lib/file-upload-client.ts').uploadSharedFile(file, 'shared-room', value => progress.push(value));
-  assert.equal(chunkCount, 3); assert.equal(progress.at(-1), 100);
+  assert.equal(chunkCount, 5); assert.equal(progress.at(-1), 100);
   const files = (await listing()).files;
   assert.equal(files.length, 1); assert.equal(files[0].name, file.name); assert.equal(files[0].size, bytes.length);
   assert.deepEqual((await listing('different-room')).files, [], 'files are scoped to their meeting');

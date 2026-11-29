@@ -90,7 +90,7 @@ function recordCaption(meetingId, payload) {
   const history = captionHistory.get(meetingId) || [];
   history.push({
     ...payload,
-    receivedAt: Date.now(),
+    receivedAt: Math.max(Date.now(), (history[history.length - 1]?.receivedAt || 0) + 1),
   });
   captionHistory.set(meetingId, history.slice(-50));
 }

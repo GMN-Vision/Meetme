@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { requireFeatureAccess } from '@/lib/membership';
 
-const CAPTION_BACKEND_URL = (process.env.CAPTION_BACKEND_URL || process.env.MEETING_AI_CONTROL_URL || `http://localhost:${process.env.MEETING_AI_PORT || 4010}`).replace(/\/$/, '');
+import { captionBackendUrl } from '@/lib/caption-backend';
 
 /**
  * Live captions publish several times per second, and every interim update used
@@ -86,8 +86,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'meetingId and text are required' }, { status: 400, headers: NO_STORE });
     }
 
-    const response = await fetch(`${CAPTION_BACKEND_URL}/api/rooms/${encodeURIComponent(meetingId)}/captions`, {
+    const response = await fetch(`${captionBackendUrl}/api/rooms/${encodeURIComponent(meetingId)}/captions`, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text,

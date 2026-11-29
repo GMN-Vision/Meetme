@@ -10,7 +10,7 @@ export function startMeetingAccessHeartbeat(options: {
   meetingId: string;
   participantKey: string;
   onDenied: (message: string) => void;
-  onSession: (endsAt: string | null) => void;
+  onSession: (endsAt: string | null, approvalToken?: string) => void;
 }) {
   let stopped = false;
   let controller: AbortController | null = null;
@@ -30,7 +30,7 @@ export function startMeetingAccessHeartbeat(options: {
       const body = await response.json().catch(() => ({}));
       if (stopped) return;
       if (response.ok && body.success === true) {
-        options.onSession(body.sessionEndsAt || null);
+        options.onSession(body.sessionEndsAt || null, body.approvalToken);
       } else if (isMeetingAccessDenied(response.status, body)) {
         stopped = true;
         options.onDenied(body.error || 'Your access to this meeting has ended.');

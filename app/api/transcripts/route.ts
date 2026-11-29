@@ -32,10 +32,14 @@ export async function POST(request: Request) {
   if (!email) return NextResponse.json({ error: 'Sign in to manage transcripts.' }, { status: 401 });
   try {
     const { meetingId, action, lines } = await request.json();
-    if (typeof meetingId !== 'string' || !['complete', 'share'].includes(action)) return NextResponse.json({ error: 'Invalid transcript request.' }, { status: 400 });
+    if (typeof meetingId !== 'string' || !['complete', 'checkpoint', 'share'].includes(action)) return NextResponse.json({ error: 'Invalid transcript request.' }, { status: 400 });
     await dbConnect();
     const meeting = await Meeting.findOne({ meetingId });
     if (!meeting || meeting.hostEmail.toLowerCase() !== email) return NextResponse.json({ error: 'Only the host can manage this transcript.' }, { status: 403 });
+    if (action === 'checkpoint') {
+      await checkpointTranscript(meeting, lines);
+      return NextResponse.json({ success: true });
+    }
     if (action === 'complete') {
       await checkpointTranscript(meeting, [...(meeting.transcript || []), ...(Array.isArray(lines) ? lines : [])], true);
       return NextResponse.json({ success: true });
