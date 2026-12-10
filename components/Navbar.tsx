@@ -241,7 +241,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
 
   return (
     <nav aria-label="Meeting navigation" className={isRoomPage ? 'fixed left-1/2 top-4 z-[1000] w-[calc(100%-2rem)] max-w-4xl -translate-x-1/2' : 'fixed inset-x-0 top-0 z-[1000] px-3 pt-3 sm:px-5 sm:pt-5'}>
-      <div className={`app-navbar-shell mx-auto max-w-[80rem] rounded-2xl border border-white/10 bg-black/70 shadow-xl backdrop-blur-xl ${pathname === '/' ? 'app-navbar-shell--landing' : ''} ${isRoomPage ? 'app-navbar-shell--room' : ''}`}>
+      <div className={`app-navbar-shell relative mx-auto max-w-[80rem] rounded-2xl border border-white/10 bg-black/70 shadow-xl backdrop-blur-xl ${pathname === '/' ? 'app-navbar-shell--landing' : ''} ${isRoomPage ? 'app-navbar-shell--room' : ''}`}>
         <div className="flex h-14 items-center justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-4">
             <Link href="/" className="app-navbar-brand flex shrink-0 items-center gap-2.5" aria-label="Melanam home">
@@ -300,7 +300,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
                 {isLoggedIn ? (
                   <AudioCapture
                     meetingId={roomMeetingId}
-                    className="relative flex flex-col gap-2"
+                    className="flex flex-col gap-2"
                     buttonClassName={`${navActionButtonClass} border-zinc-800 bg-zinc-800/80 text-zinc-100 hover:-translate-y-0.5 hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-300 hover:shadow-xl`}
                     labelClassName="hidden lg:inline"
                   />

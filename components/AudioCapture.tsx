@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { isPlanUpgradeError } from '@/components/UpgradeCallout';
 import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
@@ -62,7 +62,27 @@ const APPLE_RECORDER_MIME_TYPES = [
   ...RECORDER_MIME_TYPES,
 ];
 const RECORDER_SEGMENT_MS = 3000;
+const SUBTITLE_HEARTBEAT_MS = 10_000;
 const finishingSessions = new WeakSet<AbortSignal>();
+
+type SubtitleSession = { controller: AbortController; pause: () => Promise<void> };
+
+function formatSubtitleTime(remainingMs: number) {
+  const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+async function requestSubtitleSession(method: 'PUT' | 'PATCH' | 'DELETE', headers: Record<string, string>, body: string) {
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), method === 'PUT' ? 8000 : 5000);
+  try {
+    const response = await fetch('/api/captions/publish', { method, headers, body, signal: request.signal, keepalive: method === 'DELETE' });
+    const result = await response.json().catch(() => ({}));
+    return { response, result };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 declare global {
   interface Window {
@@ -78,61 +98,117 @@ export function AudioCapture({
   buttonClassName,
   labelClassName = 'hidden sm:inline',
 }: AudioCaptureProps) {
-  const sessionRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<SubtitleSession | null>(null);
+  const pendingPauseRef = useRef<Promise<void>>(Promise.resolve());
   const [state, setState] = useState<'off' | 'starting' | 'listening'>('off');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [remainingMs, setRemainingMs] = useState<number | null>(null);
 
-  const stopListening = () => {
-    sessionRef.current?.abort();
+  const stopSession = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
     sessionRef.current = null;
-    setState('off');
-  };
+    session.controller.abort();
+    pendingPauseRef.current = session.pause();
+  }, []);
 
   useEffect(() => {
     setState('off');
     setError('');
-    setNotice('');
+    setRemainingMs(null);
+    const onPageHide = () => { stopSession(); setState('off'); };
+    window.addEventListener?.('pagehide', onPageHide);
     return () => {
-      sessionRef.current?.abort();
-      sessionRef.current = null;
+      window.removeEventListener?.('pagehide', onPageHide);
+      stopSession();
     };
-  }, [enabled, meetingId]);
+  }, [enabled, meetingId, stopSession]);
 
   const startListening = async () => {
     if (!enabled || sessionRef.current) return;
-    const session = new AbortController();
+    if (!globalThis.crypto?.randomUUID) {
+      setError('Open the meeting over HTTPS to use subtitles.');
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const sessionId = globalThis.crypto.randomUUID();
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}`,
+      'X-Subtitle-Session': sessionId,
+    };
+    const body = JSON.stringify({ meetingId });
+    let needsPause = false;
+    const activation = pendingPauseRef.current.then(async () => {
+      if (signal.aborted) return;
+      needsPause = true;
+      const { response, result } = await requestSubtitleSession('PUT', headers, body);
+      if (!response.ok) throw new Error(result.error || 'Could not check subtitle access. Try again.');
+      needsPause = Number.isFinite(result.remainingMs);
+      return result;
+    });
+    const session: SubtitleSession = {
+      controller,
+      async pause() {
+        await activation.catch(() => {});
+        if (!needsPause) return;
+        // Keep the pause alive during navigation. The lease bounds usage if the tab disappears offline.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const pause = await requestSubtitleSession('DELETE', headers, body).catch(() => null);
+          if (pause?.response.ok) {
+            const { result } = pause;
+            if (!sessionRef.current && Number.isFinite(result.remainingMs)) setRemainingMs(result.remainingMs);
+            return;
+          }
+          if (pause && pause.response.status < 500) return;
+        }
+      },
+    };
     sessionRef.current = session;
     setState('starting');
     setError('');
-    setNotice('');
     const failed = (cause: unknown) => {
-      if (sessionRef.current !== session || session.signal.aborted) return;
+      if (sessionRef.current !== session || signal.aborted) return;
       setError(cause instanceof Error ? cause.message : 'Could not start subtitles. Try again.');
-      stopListening();
+      stopSession();
+      setState('off');
     };
     try {
-      const access = await fetch('/api/captions/publish', {
-        method: 'PUT', signal: session.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
-        body: JSON.stringify({ meetingId }),
-      });
-      const body = await access.json().catch(() => ({}));
-      if (!access.ok) throw new Error(body.error || 'Could not check subtitle access. Try again.');
-      if (session.signal.aborted) return;
-      if (Number.isFinite(body.remainingMs)) {
-        const end = performance.now() + body.remainingMs;
+      const access = await activation;
+      if (signal.aborted || !access) return;
+      if (Number.isFinite(access.remainingMs)) {
+        let end = performance.now() + access.remainingMs;
         const update = () => {
-          const remaining = Math.max(0, Math.ceil((end - performance.now()) / 1000));
-          setNotice(`Free subtitles ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} left`);
+          const remaining = Math.max(0, end - performance.now());
+          setRemainingMs(remaining);
+          if (remaining === 0) failed(new Error('Free subtitles have ended for this meeting. Upgrade to continue.'));
         };
-        update();
+        setRemainingMs(access.remainingMs);
         const countdown = setInterval(update, 1000);
-        const timer = setTimeout(() => failed(new Error('Free subtitles have ended for this meeting. Upgrade to continue.')), body.remainingMs);
-        session.signal.addEventListener('abort', () => { clearTimeout(timer); clearInterval(countdown); }, { once: true });
+        let heartbeat: ReturnType<typeof setTimeout>;
+        const renew = async () => {
+          try {
+            const { response, result } = await requestSubtitleSession('PATCH', headers, body);
+            if (signal.aborted) return;
+            if (!response.ok && response.status < 500) {
+              failed(new Error(result.error || 'The subtitle session ended. Turn subtitles on to resume.'));
+              return;
+            }
+            if (response.ok && Number.isFinite(result.remainingMs)) {
+              end = performance.now() + result.remainingMs;
+              update();
+            }
+          } catch { /* Retry transient network failures while subtitles are on. */ }
+          if (!signal.aborted) heartbeat = setTimeout(renew, SUBTITLE_HEARTBEAT_MS);
+        };
+        heartbeat = setTimeout(renew, SUBTITLE_HEARTBEAT_MS);
+        signal.addEventListener('abort', () => { clearTimeout(heartbeat); clearInterval(countdown); }, { once: true });
+      } else {
+        setRemainingMs(null);
       }
-      await captureSpeech(meetingId, session.signal,
-        () => { if (!session.signal.aborted) setState('listening'); }, failed);
+      await captureSpeech(meetingId, sessionId, signal,
+        () => { if (!signal.aborted) setState('listening'); }, failed);
     } catch (cause) { failed(cause); }
   };
 
@@ -140,7 +216,7 @@ export function AudioCapture({
   const isEmbedded = Boolean(className);
   const wrapperClassName = className || 'fixed bottom-20 left-4 z-40 flex flex-col gap-2';
   const statusClassName = isEmbedded
-    ? 'absolute left-0 top-11 z-50 min-w-max rounded px-3 py-1 text-xs shadow-lg'
+    ? 'absolute right-0 top-full z-50 mt-2 max-w-full rounded px-3 py-1 text-xs shadow-lg'
     : 'rounded px-3 py-1 text-xs';
 
   return (
@@ -149,8 +225,9 @@ export function AudioCapture({
         disabled={!enabled}
         aria-pressed={state !== 'off'}
         onClick={state !== 'off' ? () => {
-          if (sessionRef.current) finishingSessions.add(sessionRef.current.signal);
-          stopListening();
+          if (sessionRef.current) finishingSessions.add(sessionRef.current.controller.signal);
+          stopSession();
+          setState('off');
         } : startListening}
         className={buttonClassName || `flex h-9 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-white shadow-xl transition-all ${ isListening ? 'bg-red-500 hover:bg-red-600' : 'bg-zinc-700 hover:bg-zinc-700' }`}
         aria-label={state !== 'off' ? 'Turn off subtitles' : 'Turn on subtitles'}
@@ -168,9 +245,10 @@ export function AudioCapture({
         </div>
       )}
 
-      {state !== 'off' && (
+      {!error && (state !== 'off' || remainingMs !== null) && (
         <div className={`${statusClassName} bg-zinc-700/90 text-zinc-300`}>
-          {isListening ? notice || 'Listening…' : 'Starting subtitles…'}
+          {state === 'starting' ? 'Starting subtitles…' : remainingMs === null ? 'Listening…'
+            : `Free subtitles ${formatSubtitleTime(remainingMs)} left${state === 'off' ? ' · Paused' : ''}`}
         </div>
       )}
     </div>
@@ -178,7 +256,7 @@ export function AudioCapture({
 }
 
 async function captureSpeech(
-  meetingId: string, signal: AbortSignal,
+  meetingId: string, sessionId: string, signal: AbortSignal,
   listening: () => void, failed: (cause: unknown) => void,
 ) {
   let recognition: BrowserSpeechRecognition | null = null;
@@ -214,7 +292,7 @@ async function captureSpeech(
     const started = performance.now();
     const response = await fetch('/api/transcribe-audio', {
       method: 'POST', body: form, signal: transport.signal,
-      headers: { Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
+      headers: { Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}`, 'X-Subtitle-Session': sessionId },
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
@@ -291,7 +369,7 @@ async function captureSpeech(
         const caption = pending.shift()!;
         const send = () => fetch('/api/captions/publish', {
           method: 'POST', signal: transport.signal,
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}`, 'X-Subtitle-Session': sessionId },
           body: JSON.stringify({ meetingId, ...caption }),
         });
         let response = await send().catch(() => null);
@@ -317,7 +395,7 @@ async function captureSpeech(
         if (pending.length && !pending[pending.length - 1].final) pending.pop();
         enqueue(text, final);
         void publish();
-      }, () => { void startRecorder().catch(failed); });
+      }, () => { void startRecorder().catch(failed); }, sessionId);
       if (!signal.aborted) listening();
     } catch {
       if (!signal.aborted) await startRecorder();

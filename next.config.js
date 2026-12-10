@@ -1,4 +1,4 @@
-const jitsiDomain = (process.env.NEXT_PUBLIC_JITSI_DOMAIN || 'meet.melanam.com')
+const jitsiDomain = (process.env.NEXT_PUBLIC_JITSI_DOMAIN?.trim() || 'meet.jit.si')
   .replace(/^https?:\/\//, '')
   .replace(/\/$/, '');
 
@@ -37,7 +37,7 @@ const nextConfig = {
             // explicitly so browsers that enforce Permissions Policy do not
             // reject its camera/microphone request before the user can respond.
             key: 'Permissions-Policy',
-            value: `camera=(self "https://${jitsiDomain}"), microphone=(self "https://${jitsiDomain}"), display-capture=(self "https://${jitsiDomain}"), picture-in-picture=(self "https://${jitsiDomain}")`,
+            value: `autoplay=(self "https://${jitsiDomain}"), camera=(self "https://${jitsiDomain}"), microphone=(self "https://${jitsiDomain}"), display-capture=(self "https://${jitsiDomain}"), picture-in-picture=(self "https://${jitsiDomain}")`,
           },
         ],
       },

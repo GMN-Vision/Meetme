@@ -6,7 +6,7 @@ import { requireFeatureAccess } from '@/lib/membership';
 import { verifyMeetingApprovalToken } from '@/lib/meeting-approval-access';
 import { checkpointTranscript } from '@/lib/meeting-transcript';
 import MeetingCaptions from '@/models/MeetingCaptions';
-import MeetingSubtitleWindow from '@/models/MeetingSubtitleWindow';
+import { isSubtitleSessionId, updateSubtitleUsage } from '@/lib/meeting-subtitle-usage';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -15,7 +15,17 @@ export function captionReply(body: Record<string, unknown>, status = 200) {
   return Response.json(body, { status, headers: NO_STORE });
 }
 
-export async function authorizeCaptionPublisher(request: Request, meetingId: string, start = false) {
+export async function pauseCaptionPublisher(request: Request, meetingId: string) {
+  const session = await getServerSession(authOptions);
+  const email = session?.user?.email?.toLowerCase();
+  if (!email) return captionReply({ error: 'Sign in to pause subtitles.' }, 401);
+  const sessionId = request.headers.get('X-Subtitle-Session');
+  if (!isSubtitleSessionId(sessionId)) return captionReply({ error: 'Subtitle session required.' }, 400);
+  const { remainingMs } = await updateSubtitleUsage(meetingId, email, sessionId, 'pause');
+  return captionReply({ remainingMs });
+}
+
+export async function authorizeCaptionPublisher(request: Request, meetingId: string, action: 'start' | 'renew' | 'publish' = 'publish', capture?: { start: number; end: number }) {
   const session = await getServerSession(authOptions);
   const email = session?.user?.email?.toLowerCase();
   if (!email) return { response: captionReply({ error: 'Sign in to start subtitles.' }, 401) };
@@ -36,20 +46,15 @@ export async function authorizeCaptionPublisher(request: Request, meetingId: str
     if (!access.ok) return { response: captionReply({ error: access.error, code: access.code }, access.status) };
     free = access.subscription.plan === 'free';
     if (free) {
-      const key = createHash('sha256').update(JSON.stringify([meetingId, email])).digest('hex');
-      const now = Date.now();
-      const roomCutoff = participant.meeting.activeSessionEndsAt;
-      const window = start ? await MeetingSubtitleWindow.findOneAndUpdate({ _id: key }, {
-        $setOnInsert: {
-          endsAt: new Date(now + FREE_SUBTITLE_MINUTES * 60_000),
-          ...(roomCutoff && { expiresAt: new Date(new Date(roomCutoff).getTime() + DAY_MS) }),
-        },
-      }, { upsert: true, new: true }).lean() : await MeetingSubtitleWindow.findById(key).lean();
-      remainingMs = window ? Math.max(0, window.endsAt.getTime() - Date.now()) : 0;
+      const sessionId = request.headers.get('X-Subtitle-Session');
+      if (!isSubtitleSessionId(sessionId)) return { response: captionReply({ error: 'Turn subtitles on again to continue.' }, 409) };
+      const usage = await updateSubtitleUsage(meetingId, email, sessionId, action, participant.meeting.activeSessionEndsAt, capture);
+      remainingMs = usage.remainingMs;
       if (remainingMs === 0) return { response: captionReply({
         error: `Your Free plan's ${FREE_SUBTITLE_MINUTES} minutes of subtitles for this meeting have ended. Upgrade to continue.`,
         code: 'SUBTITLE_LIMIT_REACHED',
       }, 402) };
+      if (!usage.active) return { response: captionReply({ error: 'The subtitle session ended. Turn subtitles on to resume.' }, 409) };
     }
   }
 

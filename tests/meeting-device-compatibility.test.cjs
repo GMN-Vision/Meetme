@@ -55,6 +55,39 @@ test('remote caption readers use room authorization and the server-side caption 
   assert.equal(reads, 1);
 });
 
+test('the subtitle toggle shows the paused time and resumes with the server balance', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const previous = global.window;
+  global.window = Object.assign(new EventTarget(), { SpeechRecognition: class {
+    start() { this.onstart(); }
+    abort() {}
+  } });
+  let view;
+  t.after(() => { if (view) act(() => view.unmount()); global.window = previous; });
+  const requests = [];
+  t.mock.method(global, 'fetch', async (_url, options) => {
+    requests.push({ method: options.method, id: options.headers['X-Subtitle-Session'] });
+    return Response.json({ remainingMs: requests.length === 1 ? 600000 : 595000 });
+  });
+  const { AudioCapture } = load('components/AudioCapture.tsx', { '@/components/UpgradeCallout': { isPlanUpgradeError: () => false } });
+  await act(async () => { view = create(React.createElement(AudioCapture, { meetingId: 'review' })); });
+  const press = () => act(async () => { await view.root.findByType('button').props.onClick(); });
+  const output = text => assert.ok(view.root.findAllByType('div').some(node => node.props.children === text));
+  await press();
+  output('Free subtitles 10:00 left');
+  act(() => t.mock.timers.tick(5000));
+  output('Free subtitles 9:55 left');
+  await press();
+  act(() => t.mock.timers.tick(60000));
+  output('Free subtitles 9:55 left · Paused');
+  assert.deepEqual(requests.map(({ method }) => method), ['PUT', 'DELETE']);
+  assert.equal(requests[0].id, requests[1].id);
+  await press();
+  output('Free subtitles 9:55 left');
+  assert.notEqual(requests[2].id, requests[0].id);
+});
+
 test('room captions remain readable when the optional caption backend is offline', async t => {
   const saved = { type: 'caption', text: 'Saved in the room', final: true, receivedAt: 24 };
   const { GET } = load('app/api/captions/history/route.ts', {
@@ -72,14 +105,15 @@ test('room captions remain readable when the optional caption backend is offline
   assert.deepEqual(await response.json(), { captions: [], roomCaptions: [saved] });
 });
 
-test('a Free account keeps the same ten-minute subtitle deadline across tabs and the server enforces it', async t => {
+test('Free subtitle usage pauses, resumes, and shares one allowance across tabs', async t => {
   let now = Date.UTC(2026, 10, 22, 9);
-  let email = 'speaker@example.test';
+  const email = 'speaker@example.test';
   t.mock.method(Date, 'now', () => now);
   const windows = new Map();
-  const { authorizeCaptionPublisher } = load('lib/meeting-captions.ts', {
+  const mocks = {
     'next-auth': { getServerSession: async () => ({ user: { email, name: 'Speaker' } }) },
     '@/lib/auth-options': {},
+    '@/lib/db': async () => {},
     '@/lib/membership': { requireFeatureAccess: async () => ({ ok: true, subscription: { plan: 'free' } }) },
     '@/lib/meeting-approval-access': { verifyMeetingApprovalToken: async (token, meetingId) => ({
       userEmail: token === 'outsider' ? 'other@example.test' : email,
@@ -87,23 +121,69 @@ test('a Free account keeps the same ten-minute subtitle deadline across tabs and
       meeting: { meetingId },
     }) },
     '@/models/MeetingSubtitleWindow': {
-      findOneAndUpdate: ({ _id }, { $setOnInsert }) => ({ lean: async () => {
-        if (!windows.has(_id)) windows.set(_id, $setOnInsert);
-        return windows.get(_id);
-      } }),
+      updateOne: async ({ _id, revision }, { $setOnInsert, $set }) => {
+        const saved = windows.get(_id);
+        if ($setOnInsert) {
+          if (saved) return { upsertedCount: 0 };
+          windows.set(_id, $setOnInsert);
+          return { upsertedCount: 1 };
+        }
+        if (saved?.revision !== revision && !(revision?.$exists === false && saved && saved.revision === undefined)) return { modifiedCount: 0 };
+        windows.set(_id, { ...saved, ...$set });
+        return { modifiedCount: 1 };
+      },
       findById: id => ({ lean: async () => windows.get(id) }),
     },
+  };
+  const { PUT, PATCH, DELETE } = load('app/api/captions/publish/route.ts', mocks);
+  const { authorizeCaptionPublisher } = load('lib/meeting-captions.ts', mocks);
+  const [first, second, resumed] = Array.from({ length: 3 }, () => crypto.randomUUID());
+  const request = (method, sessionId, meetingId = 'review', token = 'joined') => new Request('https://meeting.example/api/captions/publish', {
+    method, headers: { Authorization: 'Bearer ' + token, 'X-Subtitle-Session': sessionId }, body: JSON.stringify({ meetingId }),
   });
-  const request = token => new Request('https://meeting.example/api/captions/publish', { headers: { Authorization: 'Bearer ' + token } });
-  assert.equal((await authorizeCaptionPublisher(request('first-tab'), 'review', true)).remainingMs, 600000);
+  const remaining = async response => (await (await response).json()).remainingMs;
+  assert.equal(await remaining(PUT(request('PUT', first))), 600000);
   now += 10000;
-  assert.equal((await authorizeCaptionPublisher(request('second-tab'), 'review', true)).remainingMs, 590000);
-  assert.equal((await authorizeCaptionPublisher(request('outsider'), 'review')).response.status, 403);
-  now += 590000;
-  const expired = await authorizeCaptionPublisher(request('first-tab'), 'review');
+  assert.equal(await remaining(PUT(request('PUT', second))), 590000);
+  assert.equal((await PUT(request('PUT', first, 'review', 'outsider'))).status, 403);
+  now += 5000;
+  assert.equal(await remaining(DELETE(request('DELETE', first))), 585000);
+  assert.equal((await PATCH(request('PATCH', first))).status, 409);
+  const queued = { start: now - 1000, end: now - 100 };
+  assert.equal((await authorizeCaptionPublisher(request('POST', first), 'review', 'publish', queued)).remainingMs, 585000);
+  const afterPause = { start: now, end: now + 1000 };
+  assert.equal((await authorizeCaptionPublisher(request('POST', first), 'review', 'publish', afterPause)).response.status, 409);
+  now += 10000;
+  assert.equal(await remaining(DELETE(request('DELETE', second))), 575000);
+  now += 3600000;
+  assert.equal(await remaining(PUT(request('PUT', resumed))), 575000);
+  assert.equal((await authorizeCaptionPublisher(request('POST', first), 'review')).response.status, 409);
+  assert.equal((await authorizeCaptionPublisher(request('POST', first), 'review', 'publish', queued)).response.status, 409);
+  for (let elapsed = 0; elapsed < 570000; elapsed += 30000) {
+    now += 30000;
+    assert.equal((await PATCH(request('PATCH', resumed))).status, 200);
+  }
+  now += 5000;
+  const expired = await authorizeCaptionPublisher(request('POST', resumed), 'review');
   assert.equal(expired.response.status, 402);
   assert.equal((await expired.response.json()).code, 'SUBTITLE_LIMIT_REACHED');
-  assert.equal((await authorizeCaptionPublisher(request('first-tab'), 'next-meeting', true)).remainingMs, 600000);
+
+  assert.equal(await remaining(PUT(request('PUT', first, 'next-meeting'))), 600000);
+  now += 3600000;
+  assert.equal(await remaining(PUT(request('PUT', second, 'next-meeting'))), 555000);
+
+  const legacyId = require('node:crypto').createHash('sha256').update(JSON.stringify(['legacy', email])).digest('hex');
+  windows.set(legacyId, { endsAt: new Date(now + 120000) });
+  assert.equal(await remaining(PUT(request('PUT', first, 'legacy'))), 120000);
+  now += 10000;
+  assert.equal(await remaining(DELETE(request('DELETE', first, 'legacy'))), 110000);
+  now += 3600000;
+  assert.equal(await remaining(PUT(request('PUT', second, 'legacy'))), 110000);
+
+  const simultaneous = await Promise.all([first, second].map(id => PUT(request('PUT', id, 'concurrent'))));
+  assert.deepEqual(await Promise.all(simultaneous.map(remaining)), [600000, 600000]);
+  assert.equal((await PATCH(request('PATCH', first, 'concurrent'))).status, 200);
+  assert.equal((await PATCH(request('PATCH', second, 'concurrent'))).status, 200);
 });
 
 test('whiteboard opens legacy scenes, keeps unsaved edits on failure, and retries close', async t => {

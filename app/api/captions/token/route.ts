@@ -6,7 +6,7 @@ export async function POST(request: Request) {
   try {
     const { meetingId } = await request.json().catch(() => ({}));
     if (typeof meetingId !== 'string' || !meetingId) return captionReply({ error: 'Meeting ID required.' }, 400);
-    const access = await authorizeCaptionPublisher(request, meetingId, true);
+    const access = await authorizeCaptionPublisher(request, meetingId);
     if (access.response) return access.response;
 
     const key = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY;

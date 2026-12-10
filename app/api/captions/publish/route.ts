@@ -1,14 +1,27 @@
-import { authorizeCaptionPublisher, captionReply, storeCaption } from '@/lib/meeting-captions';
+import { authorizeCaptionPublisher, captionReply, pauseCaptionPublisher, storeCaption } from '@/lib/meeting-captions';
 
 export async function PUT(request: Request) {
+  return changeSubtitleState(request, 'start');
+}
+
+export async function PATCH(request: Request) {
+  return changeSubtitleState(request, 'renew');
+}
+
+export async function DELETE(request: Request) {
+  return changeSubtitleState(request, 'pause');
+}
+
+async function changeSubtitleState(request: Request, action: 'start' | 'renew' | 'pause') {
   try {
     const { meetingId } = await request.json().catch(() => ({}));
     if (typeof meetingId !== 'string' || !meetingId) return captionReply({ error: 'Meeting ID required.' }, 400);
-    const access = await authorizeCaptionPublisher(request, meetingId, true);
+    if (action === 'pause') return await pauseCaptionPublisher(request, meetingId);
+    const access = await authorizeCaptionPublisher(request, meetingId, action);
     if (access.response) return access.response;
     return captionReply({ remainingMs: access.remainingMs });
   } catch {
-    return captionReply({ error: 'Could not start subtitles. Try again.' }, 503);
+    return captionReply({ error: 'Could not update subtitles. Try again.' }, 503);
   }
 }
 
@@ -18,7 +31,8 @@ export async function POST(request: Request) {
     const { meetingId } = body;
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 4000) : '';
     if (typeof meetingId !== 'string' || !meetingId || !text) return captionReply({ error: 'Meeting ID and caption text are required.' }, 400);
-    const access = await authorizeCaptionPublisher(request, meetingId);
+    const capture = body.final === true && Number.isSafeInteger(body.timestamp) ? { start: body.timestamp, end: body.timestamp } : undefined;
+    const access = await authorizeCaptionPublisher(request, meetingId, 'publish', capture);
     if (access.response) return access.response;
     const now = Date.now();
     await storeCaption(access.participant.meeting, {

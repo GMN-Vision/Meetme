@@ -138,7 +138,11 @@ export async function POST(request: NextRequest) {
         !Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > 60 || audioFile.size > 5 * 1024 ** 2) {
       return NextResponse.json({ error: 'Invalid meeting audio segment.' }, { status: 400 });
     }
-    const access = await authorizeCaptionPublisher(request, meetingId);
+    const capturedAt = Number(formData.get('capturedAt'));
+    const capture = Number.isSafeInteger(capturedAt) && capturedAt > 0
+      ? { start: capturedAt, end: capturedAt + (durationSeconds - 0.5) * 1000 }
+      : undefined;
+    const access = await authorizeCaptionPublisher(request, meetingId, 'publish', capture);
     if (access.response) return access.response;
 
     if (audioFile.size < 1000) {
@@ -168,7 +172,6 @@ export async function POST(request: NextRequest) {
     }
 
     const now = Date.now();
-    const capturedAt = Number(formData.get('capturedAt'));
     const timestamp = Number.isSafeInteger(capturedAt) && Math.abs(now - capturedAt) < 5 * 60_000 ? capturedAt : now;
     for (const [index, segment] of segments.entries()) {
       await storeCaption(access.participant.meeting, { ...segment, final: true, timestamp: timestamp + index });

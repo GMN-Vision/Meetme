@@ -44,7 +44,7 @@ export default function DocumentationPage() {
           'Whiteboard in the top navigation opens the shared Excalidraw board.',
           'Jitsi native whiteboards and shared documents appear in the meeting menu when their server services are configured.',
           'Files opens the file sharing panel; access may require an active plan.',
-          'Use Subtitles in the room navigation to transcribe your microphone. Free accounts get 10 minutes from the first time they turn on subtitles in each meeting.'
+          'Use Subtitles in the room navigation to transcribe your microphone. Free accounts get 10 minutes of subtitle time per meeting. The countdown pauses when subtitles are off and resumes when you turn them back on.'
         ]
       },
       {

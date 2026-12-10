@@ -17,7 +17,7 @@ export function resolveCaptionSpeechModel(model?: string | null) {
 }
 
 /** Streams microphone audio without browser language locking or batch uploads. */
-export async function startLiveCaptionStream(meetingId: string, signal: AbortSignal, onCaption: (text: string, final: boolean) => void, onError: (message: string) => void) {
+export async function startLiveCaptionStream(meetingId: string, signal: AbortSignal, onCaption: (text: string, final: boolean) => void, onError: (message: string) => void, sessionId: string) {
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
   let socket: WebSocket | undefined;
@@ -45,7 +45,7 @@ export async function startLiveCaptionStream(meetingId: string, signal: AbortSig
     await context.resume();
     await context.audioWorklet.addModule('/caption-audio-worklet.js');
     check();
-    const response = await fetch('/api/captions/token', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` }, body: JSON.stringify({ meetingId }) });
+    const response = await fetch('/api/captions/token', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}`, 'X-Subtitle-Session': sessionId }, body: JSON.stringify({ meetingId }) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not start captions.');
     check();

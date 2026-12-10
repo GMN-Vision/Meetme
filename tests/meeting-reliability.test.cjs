@@ -164,3 +164,30 @@ test('meeting iframe survives network errors, device errors and parent renders f
   act(() => { api.emit('readyToClose'); api.emit('readyToClose'); });
   assert.equal(closed, 1);
 });
+
+test('mobile prejoin leaves the microphone available without probing the parent page camera', async t => {
+  let probes = 0;
+  let options;
+  const previousWindow = global.window;
+  global.window = { JitsiMeetExternalAPI: class {
+    constructor(_domain, config) { options = config; }
+    addEventListener() {}
+    dispose() {}
+  } };
+  t.mock.getter(globalThis, 'navigator', () => ({
+    userAgent: 'iPhone',
+    mediaDevices: { getUserMedia: async () => { probes++; throw new DOMException('Denied', 'NotAllowedError'); } },
+  }));
+  let view;
+  t.after(() => { if (view) act(() => view.unmount()); global.window = previousWindow; });
+  const { JitsiMeeting } = load('components/JitsiMeeting.tsx');
+  await act(async () => {
+    view = create(React.createElement(JitsiMeeting, { roomName: 'mobile', prejoinPageEnabled: true }), { createNodeMock: () => ({}) });
+  });
+  assert.equal(probes, 0);
+  assert.equal(options.configOverwrite.prejoinConfig.enabled, true);
+  assert.equal(options.configOverwrite.startWithAudioMuted, false);
+  assert.equal(options.configOverwrite.startWithVideoMuted, true);
+  assert.ok(options.configOverwrite.toolbarButtons.includes('microphone'));
+  assert.match((await require('../next.config.js').headers())[0].headers[0].value, /autoplay=\(self "https:\/\//);
+});

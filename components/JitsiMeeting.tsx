@@ -28,22 +28,6 @@ function isMobileBrowser() {
   return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
 }
 
-function isCameraPermissionDenied(error: unknown) {
-  const name = String((error as { name?: string } | null)?.name || '');
-  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-    return true;
-  }
-
-  let text = '';
-  try {
-    text = JSON.stringify(error || {}).toLowerCase();
-  } catch {
-    text = String(error || '').toLowerCase();
-  }
-
-  return /notallowederror|permissiondeniederror|gum\.permission|(?:camera|microphone) permission|permission.*(?:denied|blocked)|(?:denied|blocked).*permission/.test(text);
-}
-
 declare global {
   interface Window {
     JitsiMeetExternalAPI: any;
@@ -140,9 +124,6 @@ export function JitsiMeeting({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [scriptLoading, setScriptLoading] = useState(true);
-  const [cameraPermissionChecked, setCameraPermissionChecked] = useState(false);
-  const [cameraPermissionBlocked, setCameraPermissionBlocked] = useState(false);
-  const [cameraPermissionRetry, setCameraPermissionRetry] = useState(0);
   const scriptTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const joinTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const joinedOnceRef = useRef(false);
@@ -238,7 +219,7 @@ export function JitsiMeeting({
       'meet.jit.si';
 
     const normalized = domainInput.trim();
-    return normalized.replace(/^https?:\/\//, '').trim();
+    return normalized.replace(/^https?:\/\//, '').replace(/\/+$/, '');
   })();
 
   const activeProtocol = 'https';
@@ -250,48 +231,10 @@ export function JitsiMeeting({
   useEffect(() => {
     setLoading(true);
     setError(null);
-    setCameraPermissionChecked(false);
-    setCameraPermissionBlocked(false);
     joinedOnceRef.current = false;
     closeNotifiedRef.current = false;
     disposingRef.current = false;
   }, [cleanDomain, roomName]);
-
-  // iOS can persist a previous “Don't Allow” choice and reject future media
-  // requests without displaying the browser prompt. Check before creating the
-  // Jitsi iframe so that we can show clear recovery instructions instead of
-  // Jitsi's generic camera-permission error.
-  useEffect(() => {
-    let cancelled = false;
-
-    const checkCameraPermission = async () => {
-      if (!isMobileBrowser() || !navigator.mediaDevices?.getUserMedia) {
-        if (!cancelled) setCameraPermissionChecked(true);
-        return;
-      }
-
-      if (!cancelled) {
-        setCameraPermissionChecked(false);
-        setCameraPermissionBlocked(false);
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        stream.getTracks().forEach((track) => track.stop());
-      } catch (permissionError) {
-        if (!cancelled && isCameraPermissionDenied(permissionError)) {
-          setCameraPermissionBlocked(true);
-        }
-      } finally {
-        if (!cancelled) setCameraPermissionChecked(true);
-      }
-    };
-
-    void checkCameraPermission();
-    return () => {
-      cancelled = true;
-    };
-  }, [cleanDomain, roomName, cameraPermissionRetry]);
 
   // Load Jitsi external API script
   useEffect(() => {
@@ -353,8 +296,8 @@ export function JitsiMeeting({
 
   // Initialize Jitsi meeting
   useEffect(() => {
-    if (scriptLoading || !cameraPermissionChecked || cameraPermissionBlocked || !containerRef.current || error) {
-      console.log('JitsiMeeting: Waiting or error state', { scriptLoading, cameraPermissionChecked, cameraPermissionBlocked, containerRef: !!containerRef.current, error });
+    if (scriptLoading || !containerRef.current || error) {
+      console.log('JitsiMeeting: Waiting or error state', { scriptLoading, containerRef: !!containerRef.current, error });
       return;
     }
 
@@ -383,11 +326,9 @@ export function JitsiMeeting({
       const preferredResolution = mobileBrowser ? MOBILE_VIDEO_QUALITY : DEFAULT_VIDEO_QUALITY;
       const codecOrder = ['VP8', 'H264', 'VP9', 'AV1'];
       const effectivePrejoinPageEnabled = prejoinPageEnabled && !joinedOnceRef.current;
-      // Mobile browsers, especially in-app Safari views, can deny automatic
-      // camera or microphone requests before a participant has interacted with
-      // the meeting. Join muted, then let them enable each device deliberately
-      // from Jitsi's toolbar when they are ready.
-      const startWithAudioMutedOnJoin = startWithAudioMuted || mobileBrowser;
+      // Let Jitsi handle permissions and device selection in the prejoin UI.
+      // Direct mobile joins still let the user enable the mic with a tap.
+      const startWithAudioMutedOnJoin = startWithAudioMuted || (mobileBrowser && !effectivePrejoinPageEnabled);
       const startWithVideoMutedOnJoin = startWithVideoMuted || mobileBrowser;
       const options = {
         roomName: roomName,
@@ -464,6 +405,7 @@ export function JitsiMeeting({
             codecPreferenceOrder: codecOrder,
             mobileCodecPreferenceOrder: codecOrder,
           },
+          enableNoAudioDetection: true,
           enableNoisyMicDetection: true,
           prejoinPageEnabled: effectivePrejoinPageEnabled,
           prejoinConfig: { enabled: effectivePrejoinPageEnabled },
@@ -600,8 +542,6 @@ export function JitsiMeeting({
     };
   }, [
     scriptLoading,
-    cameraPermissionChecked,
-    cameraPermissionBlocked,
     roomName,
     cleanDomain,
     startWithAudioMuted,
@@ -633,33 +573,6 @@ export function JitsiMeeting({
     );
   }
 
-  if (cameraPermissionBlocked) {
-    return (
-      <div
-        className={`w-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800 ${className}`}
-        style={{ height }}
-      >
-        <div className="max-w-md px-6 text-center">
-          <div className="mb-3 text-3xl" aria-hidden="true">📷</div>
-          <h3 className="mb-2 text-lg font-semibold text-white">Camera access is blocked</h3>
-          <p className="mb-4 text-sm text-zinc-300">
-            Camera or microphone access was previously denied for Melanam.
-          </p>
-          <p className="mb-5 text-sm text-zinc-400">
-            Open your browser menu or Website Settings, set Camera to Allow, then reload the meeting.
-          </p>
-          <button
-            type="button"
-            onClick={() => setCameraPermissionRetry((attempt) => attempt + 1)}
-            className="rounded-lg bg-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-700"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`relative ${className}`} style={{ height, width: '100%' }}>
       <div
@@ -674,7 +587,7 @@ export function JitsiMeeting({
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mb-4"></div>
             </div>
             <p className="text-zinc-300">
-              {scriptLoading ? 'Loading video service...' : !cameraPermissionChecked ? 'Checking camera access...' : 'Joining meeting...'}
+              {scriptLoading ? 'Loading video service...' : 'Joining meeting...'}
             </p>
           </div>
         </div>
