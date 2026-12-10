@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, LockKeyhole, PencilLine, ShieldCheck, Sparkles } from 'lucide-react';
+import { Circle, Copy, LockKeyhole, PencilLine, ShieldCheck, Sparkles, Square } from 'lucide-react';
 // import { DesignSwitcher } from './DesignTheme'; // UI 1/2/3 selector is paused.
 import { AudioCapture } from './AudioCapture';
 import Whiteboard from './Whiteboard';
@@ -34,7 +34,14 @@ const PLAN_RANK: Record<MembershipPlan, number> = {
   enterprise: 3,
 };
 
-export function Navbar() {
+type RecordingControl = {
+  label: string;
+  active: boolean;
+  disabled: boolean;
+  onClick: () => void;
+};
+
+export function Navbar({ recording }: { recording?: RecordingControl }) {
   const { data: session, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -268,6 +275,19 @@ export function Navbar() {
 
             {pathname?.startsWith('/room/') && (
               <div className="flex flex-nowrap items-center gap-2">
+                {recording && (
+                  <button
+                    type="button"
+                    onClick={recording.onClick}
+                    disabled={recording.disabled}
+                    aria-label={recording.label}
+                    title={recording.label}
+                    className={`${navActionButtonClass} ${recording.active ? 'border-rose-500/50 text-rose-300' : 'hover:border-rose-500/50 hover:text-rose-300'} disabled:opacity-50`}
+                  >
+                    {recording.active ? <Square aria-hidden="true" className="h-4 w-4 fill-current" /> : <Circle aria-hidden="true" className="h-4 w-4 fill-current" />}
+                    <span className="hidden lg:inline">{recording.label}</span>
+                  </button>
+                )}
                 <button
                   onClick={handleCopyInvite}
                   className={`${navActionButtonClass} ${copyInviteHoverClass}`}

@@ -19,9 +19,8 @@ services remain available.
   Share video toolbar button opens a panel where you can paste several YouTube
   or direct video URLs at once, then play, reorder, and stop them. The presenter
   controls shared playback. Embedding restrictions on the YouTube video still apply.
-- Record in Jitsi's toolbar starts or stops Melanam's server recording without
-  leaving the meeting. Only the meeting host can start recording; the button's
-  status and errors appear on the meeting stage.
+- The host can start or stop Melanam's server recording from the top meeting
+  navbar. Recording status and errors appear on the meeting stage.
 - Files → Present in meeting: available to every joined participant for shared
   audio, video, images, PDFs, and PowerPoint files, including another user's files.
   Audio/video use Jitsi's shared player. Playback, pause, and seeking use Jitsi's synchronization.
@@ -112,7 +111,7 @@ Use two independent browser profiles with camera and microphone permissions:
 2. Share an embeddable YouTube video from the Jitsi Share video button; confirm
    the playlist panel opens, add several links, and verify play, pause, seek, and
    stop are followed by the other attendee.
-3. As host, use Jitsi's Record button to start and stop a server recording;
+3. As host, use Record in the top meeting navbar to start and stop a server recording;
    confirm the other attendee sees the recording status and cannot start one.
    Then upload audio/video and present from a different attendee's Files panel. Repeat
    playback checks. Upload PNG/JPEG and PPT/PPTX; open the viewer, share its tab,

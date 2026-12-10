@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CaptionOverlay } from '../../../components/CaptionOverlay';
 import AIResultsDisplay from '../../../components/AIResultsDisplay';
 import TaskList from '../../../components/TaskList';
@@ -15,6 +15,7 @@ import { getJitsiToolbarButtons, JITSI_SCREEN_REQUEST_EVENT } from '@/lib/jitsi-
 import { consumeClientApproval, requestMeetingApproval, setMeetingApprovalToken, waitForMeetingApproval } from '@/lib/meeting-approval-client';
 import { nanoid } from 'nanoid';
 import JitsiPresentationControls from '@/components/JitsiPresentationControls';
+import { Navbar } from '@/components/Navbar';
 import VideoPlaylistPanel from '@/components/VideoPlaylistPanel';
 import FileShare from '@/components/FileShare';
 import SharedFileNotifications from '@/components/SharedFileNotifications';
@@ -801,8 +802,8 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   const recordingEnabled = meeting?.recordingEnabled !== false;
 
   const roomToolbarButtons = useMemo(
-    () => [...getJitsiToolbarButtons(meeting?.chatEnabled !== false, recordingEnabled && isMeetingHost).filter(button => isMeetingHost || !['security', 'shareaudio', 'etherpad', 'whiteboard'].includes(button)), 'videoquality'],
-    [meeting?.chatEnabled, recordingEnabled, isMeetingHost]
+    () => [...getJitsiToolbarButtons(meeting?.chatEnabled !== false).filter(button => isMeetingHost || !['security', 'shareaudio', 'etherpad', 'whiteboard'].includes(button)), 'videoquality'],
+    [meeting?.chatEnabled, isMeetingHost]
   );
   const canMountJitsi = Boolean(
     meeting &&
@@ -811,12 +812,24 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     (!meeting.isPrivate || jwt)
   );
 
+  const showRecordingControl = canMountJitsi && isMeetingHost && recordingEnabled && !meetingError;
+  const navigation = (
+    <Suspense fallback={null}>
+      <Navbar recording={showRecordingControl ? {
+        label: recordingStatus === 'processing' ? 'Processing recording…' : canStop ? 'Stop recording' : 'Record',
+        active: canStop,
+        disabled: recordingLoading || (!canStop && Boolean(recordingUnavailable)),
+        onClick: handleRecordingRequested,
+      } : undefined} />
+    </Suspense>
+  );
+
   if ((status === 'loading' && !meeting) || !nameReady) {
-    return <Loader />;
+    return <>{navigation}<Loader /></>;
   }
 
   if (meetingError) {
-    return (
+    const errorScreen = (
       <div className="meeting-room min-h-screen flex items-center justify-center bg-[var(--app-bg)]">
         <div className="text-center">
           <p className="text-red-400 text-lg mb-2">{meetingError}</p>
@@ -832,9 +845,10 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         </div>
       </div>
     );
+    return <>{navigation}{errorScreen}</>;
   }
 
-  return (
+  const room = (
     <div className="meeting-room mx-auto w-full max-w-[110rem] px-3 pt-6 text-zinc-100 sm:px-5">
       {!userEmail && <p className="mb-3 text-sm text-zinc-300">To receive shared recordings in your recordings, <a className="text-zinc-300 underline" href={`/sign-in?callbackUrl=${encodeURIComponent(`/room/${meetingId}`)}`}>sign in and rejoin</a> before the host ends the meeting.</p>}
       <JitsiPresentationControls
@@ -846,7 +860,6 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         onPresentationError={setPresentationError}
         onDocumentRequested={handleDocumentRequested}
         onPlaylistRequested={handlePlaylistRequested}
-        onRecordingRequested={handleRecordingRequested}
         onHangupRequested={handleHangupRequested}
         onScreenRequested={handleScreenRequested}
       />
@@ -864,14 +877,8 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
           </div>
         </div>
       </div>}
-      {canMountJitsi && isMeetingHost && recordingEnabled && (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={handleRecordingRequested} disabled={recordingLoading || (!canStop && Boolean(recordingUnavailable))}
-            className="button-secondary px-3 py-2 text-xs disabled:opacity-60">
-            {recordingStatus === 'processing' ? 'Processing recording…' : canStop ? 'Stop recording' : 'Start recording'}
-          </button>
-          {(recordingFailure || recordingUnavailable) && <span role="status" className="text-xs text-amber-300">{recordingUnavailable || recordingFailure}</span>}
-        </div>
+      {showRecordingControl && (recordingFailure || recordingUnavailable) && (
+        <p role="status" className="mb-2 text-xs text-amber-300">{recordingUnavailable || recordingFailure}</p>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,19rem)]">
         <aside id="room-video-playlist" aria-label="Video playlist sidebar" className={`${isPlaylistOpen ? 'block' : 'hidden'} order-3 min-w-0 xl:order-none xl:block`}>
@@ -901,7 +908,6 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
                 onReadyToClose={handleMeetingReadyToClose}
                 toolbarButtons={roomToolbarButtons}
                 sharedVideoPlaylist
-                recordingEnabled={recordingEnabled}
                 controlledHangup
                 controlledScreenShare
                 controlledCamera
@@ -1001,4 +1007,5 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       )}
     </div>
   );
+  return <>{navigation}{room}</>;
 }
