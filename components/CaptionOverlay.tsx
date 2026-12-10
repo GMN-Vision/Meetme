@@ -5,16 +5,13 @@ import { createPortal } from 'react-dom';
 import { resolveMeetingAiSocketUrl, resolveMeetingAiSocketUrls } from '@/lib/meeting-ai-client';
 import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
 
-/** Caption data shown over the meeting video. */
 type Caption = {
-  id: string;
   speakerId: string;
-  speakerName: string;
   text: string;
-  isPartial: boolean;
   isFinal: boolean;
-  createdAt: number;
-  expiresAt?: number;
+  timestamp: number;
+  receivedAt: number;
+  expiresAt: number;
 };
 
 type SummaryAction = {
@@ -53,9 +50,7 @@ type SummaryCard = {
   timestamp: number;
 };
 
-const PARTIAL_IDLE_MS = 4200;
-const FINAL_VISIBLE_MS = 2600;
-const CAPTION_FADE_MS = 320;
+const PARTIAL_IDLE_MS = 8000;
 
 interface CaptionOverlayProps {
   meetingId: string;
@@ -71,148 +66,32 @@ interface CaptionOverlayProps {
   onSummary?: (summary: SummaryCard) => void;
 }
 
-/**
- * Keep the latest caption plus a short recent queue for safe expiry.
- *
- * Rules:
- * - Only the newest caption is rendered, so text updates immediately.
- * - Partial updates REPLACE same speaker's active caption
- * - New speaker creates new caption
- * - Expired captions are dropped without a fade animation
- */
-function captionReducer(state: Caption[], action: any): Caption[] {
-  const now = Date.now();
+function updateCaption(current: Caption | null, incoming: Omit<Caption, 'expiresAt'>): Caption {
+  if (current?.speakerId === incoming.speakerId && incoming.timestamp < current.timestamp) return current;
 
-  // Remove expired captions
-  let queue = state.filter(c => !c.expiresAt || c.expiresAt > now);
-
-  switch (action.type) {
-    case 'RECEIVE_CAPTION': {
-      const { speakerId, speakerName, text, isFinal, timestamp } = action.payload;
-
-      // Ignore empty or whitespace-only text
-      if (!text || !text.trim()) {
-        return queue;
-      }
-
-      const lastCaption = queue.length > 0 ? queue[queue.length - 1] : null;
-      const textHasRegressed = lastCaption?.speakerId === speakerId && 
-                               lastCaption?.text && 
-                               text.length < lastCaption.text.length &&
-                               !lastCaption.text.startsWith(text);
-
-      // Ignore text regression (unless it's a final update)
-      if (textHasRegressed && !isFinal) {
-        return queue;
-      }
-
-      // Same speaker, same partial: deduplicate
-      if (lastCaption && 
-          lastCaption.speakerId === speakerId && 
-          !lastCaption.isFinal &&
-          !isFinal && lastCaption.text === text) {
-        return queue.map((c, i) =>
-          i === queue.length - 1
-            ? {
-                ...c,
-                expiresAt: now + PARTIAL_IDLE_MS,
-              }
-            : c
-        );
-      }
-
-      if (lastCaption && lastCaption.speakerId === speakerId && !lastCaption.isFinal) {
-        // Same speaker updating partial → replace text
-        return queue.map((c, i) =>
-          i === queue.length - 1
-            ? {
-                ...c,
-                text,
-                isPartial: !isFinal,
-                isFinal: isFinal || c.isFinal,
-                expiresAt: now + (isFinal ? FINAL_VISIBLE_MS : PARTIAL_IDLE_MS),
-              }
-            : c
-        );
-      } else {
-        // New speaker or first caption → enqueue new bubble
-        // If we already have 2 non-expired captions, remove oldest
-        let newQueue = queue.slice(-(2 - 1)); // Keep max 1 before adding new
-
-        const captionId = `${speakerId}-${timestamp || now}-${Math.random()}`;
-        newQueue.push({
-          id: captionId,
-          speakerId,
-          speakerName,
-          text,
-          isPartial: !isFinal,
-          isFinal: isFinal || false,
-          createdAt: now,
-          expiresAt: now + (isFinal ? FINAL_VISIBLE_MS : PARTIAL_IDLE_MS),
-        });
-
-        return newQueue;
-      }
-    }
-
-    case 'FINALIZE_SPEAKER': {
-      // If a different speaker starts talking, finalize previous speaker's partial
-      const { speakerId } = action.payload;
-      const lastCaption = queue.length > 0 ? queue[queue.length - 1] : null;
-
-      if (lastCaption && lastCaption.speakerId !== speakerId && !lastCaption.isFinal) {
-        return queue.map((c, i) =>
-          i === queue.length - 1
-            ? {
-                ...c,
-                isFinal: true,
-                isPartial: false,
-                expiresAt: now + FINAL_VISIBLE_MS,
-              }
-            : c
-        );
-      }
-
-      return queue;
-    }
-
-    case 'TICK': {
-      // Drop expired captions; no fade animation so text never lags speech.
-      const next = queue.filter(c => !c.expiresAt || c.expiresAt > now);
-      return next.length === queue.length ? queue : next;
-    }
-
-    case 'CLEAR':
-      return [];
-
-    default:
-      return queue;
-  }
+  // Several finalized segments can arrive together in one history poll.
+  const joinsPrevious = current?.isFinal && incoming.isFinal &&
+    current.speakerId === incoming.speakerId && incoming.receivedAt - current.receivedAt < 100;
+  const text = joinsPrevious ? current.text + ' ' + incoming.text : incoming.text;
+  const readingTime = Math.min(20000, Math.max(3500, text.length * 55));
+  return { ...incoming, text, expiresAt: incoming.receivedAt + (incoming.isFinal ? readingTime : PARTIAL_IDLE_MS) };
 }
 
 export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }: CaptionOverlayProps) {
   const [connected, setConnected] = useState(false);
-  const [captions, setCaptions] = useState<Caption[]>([]);
-  // The caption that is on screen right now, kept longer than the reducer so it
-  // can fade instead of vanishing between sentences.
   const [visibleCaption, setVisibleCaption] = useState<Caption | null>(null);
-  const [captionHiding, setCaptionHiding] = useState(false);
-  const captionFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const visibleCaptionRef = useRef<Caption | null>(null);
   // opt-in debug mode via URL param ?capdebug=1 or ?captions_debug=1
   const debugMode = typeof window !== 'undefined' && (
     new URLSearchParams(window.location.search).get('capdebug') === '1' ||
     new URLSearchParams(window.location.search).get('captions_debug') === '1'
   );
   const captionsEnabled = true;
-  const lastSpeakerIdRef = useRef<string | null>(null);
 
   const socketUrl = useMemo(() => resolveMeetingAiSocketUrl(meetingId), [meetingId]);
   const socketUrlCandidates = useMemo(() => resolveMeetingAiSocketUrls(meetingId), [meetingId]);
   const [retryTick, setRetryTick] = useState(0);
   const attemptRef = useRef(0);
   const portalElRef = useRef<HTMLElement | null>(null);
-  const captionDispatchRef = useRef<{ dispatch: (action: any) => void } | null>(null);
   const processedIdsRef = useRef(new Set<string>());
   const socketRef = useRef<WebSocket | null>(null);
   const successfulSocketUrlRef = useRef<string | null>(null);
@@ -220,16 +99,6 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
   const lastRoomTimestampRef = useRef(0);
   const handlers = useRef({ onCaption, onSummary });
   useEffect(() => { handlers.current = { onCaption, onSummary }; }, [onCaption, onSummary]);
-
-  // Initialize caption dispatcher
-  useEffect(() => {
-    const dispatcher = {
-      dispatch(action: any) {
-        setCaptions(prev => captionReducer(prev, action));
-      },
-    };
-    captionDispatchRef.current = dispatcher;
-  }, []);
 
   const processIncomingCaptionMessage = (payload: CaptionMessage) => {
     // Handle summary broadcasts from the server
@@ -296,10 +165,9 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
 
     if (payload.type === 'cleared') {
       console.log('[captions] 🗑️  Captions cleared');
-      lastSpeakerIdRef.current = null;
       processedIdsRef.current.clear();
       lastHistoryTimestampRef.current = 0;
-      captionDispatchRef.current?.dispatch({ type: 'CLEAR' });
+      setVisibleCaption(null);
       return;
     }
 
@@ -334,28 +202,13 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       timestamp: captionTimestamp,
     });
 
-    if (lastSpeakerIdRef.current !== null && lastSpeakerIdRef.current !== speakerId) {
-      captionDispatchRef.current?.dispatch({
-        type: 'FINALIZE_SPEAKER',
-        payload: { speakerId },
-      });
-    }
-
-    lastSpeakerIdRef.current = speakerId;
-
-    const label = payload.final ? '✅ FINAL' : '🔹 PARTIAL';
-    if (debugMode) console.log(`[captions] ${label} caption: "${String(payload.text).slice(0, 60)}" from ${speakerName}`);
-
-    captionDispatchRef.current?.dispatch({
-      type: 'RECEIVE_CAPTION',
-      payload: {
-        speakerId,
-        speakerName,
-        text: payload.text,
-        isFinal: payload.final || false,
-        timestamp: captionTimestamp,
-      },
-    });
+    const label = payload.final ? 'FINAL' : 'PARTIAL';
+    if (debugMode) console.log(`[captions] ${label} from ${speakerName}`);
+    const incoming = {
+      speakerId, text: String(payload.text).trim(), isFinal: Boolean(payload.final),
+      timestamp: captionTimestamp, receivedAt: Date.now(),
+    };
+    setVisibleCaption(current => updateCaption(current, incoming));
   };
 
   // WebSocket connection
@@ -522,16 +375,13 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     };
   }, [captionsEnabled, connected, meetingId]);
 
-  // Auto-fade timer
   useEffect(() => {
-    if (!captionsEnabled) return;
-
-    const timer = setInterval(() => {
-      captionDispatchRef.current?.dispatch({ type: 'TICK' });
-    }, 250);
-
-    return () => clearInterval(timer);
-  }, [captionsEnabled]);
+    if (!visibleCaption) return;
+    const timer = setTimeout(() => {
+      setVisibleCaption(current => current === visibleCaption ? null : current);
+    }, Math.max(0, visibleCaption.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [visibleCaption]);
 
   // Portal setup
   useEffect(() => {
@@ -572,51 +422,10 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     }
   }, [meetingId, portalTarget]);
 
-  const activeCaption = captions.length > 0 ? captions[captions.length - 1] : null;
-
-  // New speech cancels a pending fade, so a speaker mid-sentence never blinks.
-  useEffect(() => {
-    if (captionFadeTimerRef.current) {
-      clearTimeout(captionFadeTimerRef.current);
-      captionFadeTimerRef.current = null;
-    }
-
-    if (activeCaption) {
-      visibleCaptionRef.current = activeCaption;
-      setCaptionHiding(false);
-      setVisibleCaption(activeCaption);
-      return;
-    }
-
-    if (!visibleCaptionRef.current) {
-      return;
-    }
-
-    setCaptionHiding(true);
-    captionFadeTimerRef.current = setTimeout(() => {
-      captionFadeTimerRef.current = null;
-      visibleCaptionRef.current = null;
-      setVisibleCaption(null);
-      setCaptionHiding(false);
-    }, CAPTION_FADE_MS);
-  }, [activeCaption]);
-
-  useEffect(() => () => {
-    if (captionFadeTimerRef.current) {
-      clearTimeout(captionFadeTimerRef.current);
-      captionFadeTimerRef.current = null;
-    }
-  }, []);
-
   // Render overlay
   const overlay = (
     <div
-      className={`${portalTarget ? 'absolute' : 'fixed'} inset-x-0 bottom-0 z-40 flex justify-center px-3 pointer-events-none sm:px-6`}
-      style={{ 
-        paddingBottom: typeof window !== 'undefined' && window.innerWidth < 640
-          ? 'calc(env(safe-area-inset-bottom, 0px) + 112px)'
-          : 'calc(env(safe-area-inset-bottom, 0px) + 92px)'
-      }}
+      className={`${portalTarget ? 'absolute' : 'fixed'} inset-0 z-40 flex items-end justify-center px-3 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+112px)] pointer-events-none sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom,0px)+92px)]`}
     >
       {debugMode && (
         <div className="fixed left-4 top-20 z-[2147483650] pointer-events-auto">
@@ -630,20 +439,15 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
 
       {visibleCaption && (
         <div
-          key={visibleCaption.speakerId}
-          className="caption-fade-in max-w-[min(56rem,calc(100vw-2rem))] text-center"
-          style={{
-            opacity: captionHiding ? 0 : 1,
-            transform: captionHiding ? 'translateY(0.375rem)' : 'none',
-            transition: `opacity ${CAPTION_FADE_MS}ms ease, transform ${CAPTION_FADE_MS}ms ease`,
-          }}
+          className="pointer-events-auto max-h-full max-w-full overflow-y-auto overscroll-contain rounded-md bg-black/75 text-center sm:max-w-4xl"
+          tabIndex={0}
           role="log"
           aria-label="Subtitles"
           aria-live="polite"
           aria-relevant="additions text"
           aria-atomic="true"
         >
-          <p className="line-clamp-2 mx-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-md bg-black/75 px-2.5 py-1.5 text-base font-medium leading-snug text-white sm:text-lg sm:leading-7">
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere] px-2.5 py-1.5 text-base font-medium leading-snug text-white sm:text-lg sm:leading-7">
             {visibleCaption.text}
           </p>
         </div>

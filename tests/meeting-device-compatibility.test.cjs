@@ -31,6 +31,11 @@ test('native captions keep every final result while an earlier publish is in fli
   }
   await act(async () => { release(); });
   assert.deepEqual(sent, ['Hello', 'Again', 'Again']);
+
+  results.push({ 0: { transcript: 'The earlier part of the sentence' }, isFinal: false });
+  results.push({ 0: { transcript: 'continues here' }, isFinal: false });
+  await act(async () => { speech.onresult({ results, resultIndex: results.length - 1 }); });
+  assert.equal(sent.at(-1), 'The earlier part of the sentence continues here');
 });
 
 test('remote caption readers use room authorization and the server-side caption address', async t => {
@@ -220,15 +225,18 @@ test('whiteboard opens legacy scenes, keeps unsaved edits on failure, and retrie
 });
 
 test('blocked WebSockets still deliver partial and final copies through the room history feed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
   const oldWindow = global.window, oldSocket = global.WebSocket;
   global.window = { location: { search: '' } };
   global.WebSocket = class { constructor() { throw new Error('Blocked by browser'); } };
   let view;
   t.after(() => { if (view) act(() => view.unmount()); global.window = oldWindow; global.WebSocket = oldSocket; });
-  const event = { type: 'caption', text: 'Hello', speakerId: 'p', timestamp: 7, receivedAt: 70 };
+  const text = 'This long subtitle should wrap across several lines on a phone and stay visible long enough to read the end of the sentence.';
+  const event = { type: 'caption', text, speakerId: 'p', timestamp: 7, receivedAt: 70 };
+  const last = { ...event, text: 'The next segment arrived in the same poll.', final: true, timestamp: 8 };
   t.mock.method(global, 'fetch', async url => {
     assert.match(url, /^\/api\/captions\/history\?meetingId=review/);
-    return Response.json({ captions: [event, { ...event, final: true }, { ...event, final: true }] });
+    return Response.json({ captions: [event, { ...event, final: true }, { ...event, final: true }, last] });
   });
   const { CaptionOverlay } = load('components/CaptionOverlay.tsx', {
     '@/lib/meeting-ai-client': { resolveMeetingAiSocketUrl: () => 'ws://example', resolveMeetingAiSocketUrls: () => ['ws://example'] },
@@ -237,5 +245,9 @@ test('blocked WebSockets still deliver partial and final copies through the room
   });
   const events = [];
   await act(async () => { view = create(React.createElement(CaptionOverlay, { meetingId: 'review', portalTarget: {}, onCaption: e => events.push(e.final) })); });
-  assert.deepEqual(events, [false, true]);
+  assert.deepEqual(events, [false, true, true]);
+  act(() => t.mock.timers.tick(4000));
+  const subtitle = view.root.findByType('p');
+  assert.equal(subtitle.props.children, text + ' ' + last.text);
+  assert.doesNotMatch(subtitle.props.className, /line-clamp/);
 });

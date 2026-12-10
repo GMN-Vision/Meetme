@@ -416,18 +416,20 @@ async function captureSpeech(
     recognition.onresult = event => {
       if (signal.aborted) return;
       listening();
-      let interim = '';
-      for (let i = Math.max(event.resultIndex, finalized); i < event.results.length; ++i) {
+      if (pending.length && !pending[pending.length - 1].final) pending.pop();
+      const interim: string[] = [];
+      // resultIndex only marks what changed. Earlier interim results are still
+      // part of the current sentence and must be included in its replacement.
+      for (let i = finalized; i < event.results.length; ++i) {
         const result = event.results[i];
         const text = result[0]?.transcript.trim();
         if (!text) continue;
-        if (pending.length && !pending[pending.length - 1].final) pending.pop();
         if (result.isFinal) {
           enqueue(text, true);
           finalized = i + 1;
-        } else interim += text + ' ';
+        } else interim.push(text);
       }
-      if (interim) enqueue(interim.trim(), false);
+      if (interim.length) enqueue(interim.join(' '), false);
       void publish();
     };
     recognition.onerror = event => {

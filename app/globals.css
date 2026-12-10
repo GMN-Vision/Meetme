@@ -222,9 +222,6 @@ input[type='datetime-local'] { min-width: 0; max-width: 100%; }
 .hover-border-gradient:disabled { animation-play-state: paused; }
 
 
-/* Live captions fade in when a new speaker appears and fade out on pause. */
-@keyframes caption-fade-in { from { opacity: 0; transform: translateY(0.375rem); } to { opacity: 1; transform: translateY(0); } }
-.caption-fade-in { animation: caption-fade-in 180ms ease-out; }
 
 /* Marketing landing page. Layout is Tailwind; these are the shared surfaces. */
 .mkt-page { position: relative; background: radial-gradient(ellipse 130% 55% at 50% 0%, var(--palette-surface) 0%, var(--palette-base) 48%, var(--palette-base) 100%); }
@@ -342,7 +339,6 @@ input[type='datetime-local'] { min-width: 0; max-width: 100%; }
   .mkt-card { transition-duration: .2s !important; }
 }
 
-@media (prefers-reduced-motion: reduce) { .caption-fade-in { animation: none; } }
 
 /* Compact feature presentation. */
 .feature-section { max-width: 960px; }
