@@ -18,7 +18,6 @@ import JitsiPresentationControls from '@/components/JitsiPresentationControls';
 import { Navbar } from '@/components/Navbar';
 import VideoPlaylistPanel from '@/components/VideoPlaylistPanel';
 import FileShare from '@/components/FileShare';
-import SharedFileNotifications from '@/components/SharedFileNotifications';
 import PresenterNotes, { SPEECH_NOTE_PATH } from '@/components/PresenterNotes';
 import PresentationWorkspace from '@/components/PresentationWorkspace';
 import PresentationPages from '@/components/PresentationPages';
@@ -863,7 +862,6 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         onHangupRequested={handleHangupRequested}
         onScreenRequested={handleScreenRequested}
       />
-      <SharedFileNotifications meetingId={meetingId} onUnreadChange={setUnreadFiles} />
       {showExitOptions && isMeetingHost && <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/70 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !endingForAll) setShowExitOptions(false); }}>
         <div role="dialog" aria-modal="true" aria-labelledby="meeting-exit-title" className="w-full max-w-sm rounded-2xl border border-zinc-700 bg-zinc-950 p-5 shadow-2xl">
           <h2 id="meeting-exit-title" className="text-lg font-semibold text-white">Leave this meeting?</h2>
@@ -982,10 +980,10 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       </div>
         <div className="order-2 grid grid-cols-2 gap-2 xl:hidden">
           <button type="button" onClick={() => { setIsPlaylistOpen(open => !open); setIsFilesOpen(false); }} aria-expanded={isPlaylistOpen} aria-controls="room-video-playlist" className={`button-secondary min-w-0 gap-2 px-2 text-xs ${isPlaylistOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><ListVideo className="h-4 w-4 shrink-0" /> Video playlist</button>
-          <button type="button" onClick={() => { if (!isFilesOpen) window.dispatchEvent(new Event('room:open-files')); setIsFilesOpen(open => !open); setIsPlaylistOpen(false); }} aria-expanded={isFilesOpen} aria-controls="room-shared-files" className={`button-secondary relative min-w-0 gap-2 px-2 text-xs ${isFilesOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><Files className="h-4 w-4 shrink-0" /> Share File{unreadFiles > 0 && !isFilesOpen && <span aria-label={`${unreadFiles} unread shared files`} className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-400" />}</button>
+          <button type="button" onClick={() => { setIsFilesOpen(open => !open); setIsPlaylistOpen(false); }} aria-expanded={isFilesOpen} aria-controls="room-shared-files" className={`button-secondary relative min-w-0 gap-2 px-2 text-xs ${isFilesOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><Files className="h-4 w-4 shrink-0" /> Share File{unreadFiles > 0 && !isFilesOpen && <span aria-label={`${unreadFiles} unread shared files`} className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-400" />}</button>
         </div>
         <aside id="room-shared-files" aria-label="Share File sidebar" className={`${isFilesOpen ? 'block' : 'hidden'} order-4 min-w-0 xl:order-none xl:block`}>
-          <FileShare meetingId={meetingId} presentationEnabled participantKey={participantKey} noteOwner={userEmail || guestName} isHost={isMeetingHost} title="Share File" showHeader={false} className="room-glass-panel room-side-scroll" />
+          <FileShare meetingId={meetingId} presentationEnabled participantKey={participantKey} noteOwner={userEmail || guestName} isHost={isMeetingHost} filesOpen={isFilesOpen} onUnreadChange={setUnreadFiles} title="Share File" showHeader={false} className="room-glass-panel room-side-scroll" />
         </aside>
       </div>
       {presentationError && <p role="alert" className="mx-auto mb-3 max-w-5xl rounded-lg border border-rose-500/40 bg-rose-950 px-4 py-2 text-sm text-rose-100">{presentationError}</p>}

@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Upload, Trash2, FileText, Music2, Video, Image as ImageIcon, Presentation, ExternalLink } from 'lucide-react'
 import FileAllowance, { useFileAllowance } from './FileAllowance'
 import { uploadSharedFile, formatFileBytes } from '@/lib/file-upload-client'
@@ -9,6 +9,10 @@ import { HoverBorderGradient } from '@/components/ui/hover-border-gradient'
 import { PdfFilePreview } from '@/components/PresentationPages'
 import UpgradeCallout, { isPlanUpgradeError } from '@/components/UpgradeCallout'
 import { requestMeetingApproval, waitForMeetingApproval } from '@/lib/meeting-approval-client'
+import SharedFileNotifications from '@/components/SharedFileNotifications'
+
+type SharedFileItem = { name: string; path: string }
+type FileSnapshot = { files: SharedFileItem[]; legacyAvailable: boolean }
 
 export default function FileShare({
   meetingId,
@@ -21,6 +25,8 @@ export default function FileShare({
   noteOwner = '',
   showHeader = true,
   isHost = false,
+  filesOpen = false,
+  onUnreadChange,
 }: {
   meetingId?: string
   scopeId?: string
@@ -32,8 +38,10 @@ export default function FileShare({
   noteOwner?: string
   showHeader?: boolean
   isHost?: boolean
+  filesOpen?: boolean
+  onUnreadChange?: (count: number) => void
 }) {
-  const [files, setFiles] = useState<Array<{ name: string; path: string }>>([])
+  const [snapshot, setSnapshot] = useState<FileSnapshot | null>(null)
   const [syncNotice, setSyncNotice] = useState('')
   const [selected, setSelected] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -48,43 +56,83 @@ export default function FileShare({
   const [loadingList, setLoadingList] = useState(false)
   const [previewPath, setPreviewPath] = useState('')
   const resolvedScopeId = scopeId || meetingId || ''
-  const isReady = useMemo(() => Boolean(resolvedScopeId), [resolvedScopeId])
-
-  const fetchFiles = async () => {
-    if (!resolvedScopeId) return
-    setLoadingList(true)
-    try {
-      const res = await fetch(
-        `/api/files/list?scopeType=${encodeURIComponent(scopeType)}&scopeId=${encodeURIComponent(resolvedScopeId)}&t=${Date.now()}`,
-        { cache: 'no-store' }
-      )
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to refresh files')
-      setFiles(Array.isArray(data.files) ? data.files.filter((file: unknown): file is { name: string; path: string } => {
-        if (!file || typeof file !== 'object') return false
-        const { name, path } = file as { name?: unknown; path?: unknown }
-        return typeof name === 'string' && name.length > 0 && typeof path === 'string' && path.length > 0
-      }) : [])
-      setSyncNotice(data.warning || '')
-    } catch (err) {
-      console.error('fetchFiles', err)
-      setSyncNotice('Files could not be refreshed. Retrying automatically…')
-    } finally {
-      setLoadingList(false)
-    }
-  }
+  const isReady = Boolean(resolvedScopeId)
+  const refreshFiles = useRef<(force?: boolean) => Promise<void>>(async () => {})
+  const files = snapshot?.files ?? []
 
   useEffect(() => {
-    fetchFiles()
-    const interval = window.setInterval(() => {
-      fetchFiles()
-    }, 3000)
-    return () => window.clearInterval(interval)
+    setSnapshot(null)
+    setSyncNotice('')
+    setLoadingList(false)
+    if (!resolvedScopeId) return
+    const query = new URLSearchParams({ scopeType, scopeId: resolvedScopeId })
+    let request: AbortController | null = null
+    let stopped = false
+
+    const fetchFiles = async (force = false) => {
+      if (stopped || (request && !force)) return
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      const timeout = setTimeout(() => controller.abort(), 8000)
+      setLoadingList(true)
+      try {
+        const res = await fetch(`/api/files/list?${query}`, { cache: 'no-store', signal: controller.signal })
+        const data = await res.json()
+        if (!res.ok || !Array.isArray(data.files)) throw new Error('Invalid file list')
+        if (stopped || request !== controller || controller.signal.aborted) return
+
+        const next = new Map<string, SharedFileItem>()
+        for (const file of data.files) {
+          if (typeof file?.name === 'string' && file.name && typeof file.path === 'string' && file.path) next.set(file.path, file)
+        }
+        const legacyAvailable = data.legacyAvailable !== false
+        setSnapshot(previous => {
+          // An unavailable legacy source only omits its own entries. Keep the
+          // last copy of those entries until a successful legacy list arrives.
+          const visible = [...next.values()]
+          if (!legacyAvailable) {
+            for (const file of previous?.files ?? []) {
+              if (!file.path.startsWith('local/') && !next.has(file.path)) visible.push(file)
+            }
+          }
+          return { files: visible, legacyAvailable }
+        })
+        setSyncNotice(typeof data.warning === 'string' ? data.warning : '')
+      } catch {
+        if (!stopped && request === controller) setSyncNotice('Files could not be refreshed. Retrying automatically…')
+      } finally {
+        clearTimeout(timeout)
+        if (!stopped && request === controller) {
+          request = null
+          setLoadingList(false)
+        }
+      }
+    }
+
+    const refresh = () => { void fetchFiles() }
+    const onVisibilityChange = () => { if (document.visibilityState === 'visible') refresh() }
+    refreshFiles.current = fetchFiles
+    refresh()
+    const interval = window.setInterval(refresh, 3000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      stopped = true
+      request?.abort()
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
   }, [resolvedScopeId, scopeType])
 
-  useEffect(() => () => uploadController.current?.abort(), [])
+  useEffect(() => { if (filesOpen) void refreshFiles.current() }, [filesOpen])
+  useEffect(() => () => uploadController.current?.abort(), [resolvedScopeId])
 
   const handleUpload = async (pickedFile?: File) => {
+    if (uploadController.current) return
     const fileToUpload = pickedFile || selected
     setUpgradeReason('')
     if (!fileToUpload || !resolvedScopeId) {
@@ -100,35 +148,33 @@ export default function FileShare({
       setUpgradeReason('This file exceeds your current upload allowance of ' + formatFileBytes(allowance.limits.availableFileBytes) + '. Choose a higher plan for larger files or more storage.')
       return
     }
-    let approvalId = ''
-    if (presentationEnabled && !isHost && meetingId) {
-      setAwaitingApproval(true)
-      setNotice('Waiting for the host to approve this file.')
-      try {
-        approvalId = await requestMeetingApproval(meetingId, 'file', { name: fileToUpload.name, size: fileToUpload.size }, noteOwner)
-        await waitForMeetingApproval(meetingId, approvalId)
-      } catch (error: any) {
-        setNotice(error?.message || 'Could not get host approval.')
-        setAwaitingApproval(false)
-        return
-      }
-      setAwaitingApproval(false)
-    }
     const controller = new AbortController()
     uploadController.current = controller
-    setUploading(true)
     setCancelling(false)
     setProgress(0)
+    let startedUpload = false
     try {
+      let approvalId = ''
+      if (presentationEnabled && !isHost && meetingId) {
+        setAwaitingApproval(true)
+        setNotice('Waiting for the host to approve this file.')
+        approvalId = await requestMeetingApproval(meetingId, 'file', { name: fileToUpload.name, size: fileToUpload.size }, noteOwner, controller.signal)
+        await waitForMeetingApproval(meetingId, approvalId, controller.signal)
+        setAwaitingApproval(false)
+      }
+      startedUpload = true
+      setNotice('')
+      setUploading(true)
       await uploadSharedFile(fileToUpload, resolvedScopeId, setProgress, controller.signal, approvalId)
-      uploadController.current = null
       setSelected(null)
       setUpgradeReason('')
       setNotice('File shared with everyone in this room')
-      await fetchFiles()
+      void refreshFiles.current(true)
     } catch (err) {
       if (controller.signal.aborted && (err as Error)?.name === 'AbortError') {
         setNotice('Upload cancelled')
+      } else if (!startedUpload) {
+        setNotice(err instanceof Error ? err.message : 'Could not get host approval.')
       } else {
         console.error('[FileShare] Upload error:', err)
         const message = err instanceof Error ? err.message : String(err)
@@ -136,25 +182,33 @@ export default function FileShare({
         else setNotice('Upload error: ' + message)
       }
     } finally {
+      if (startedUpload) void allowance.refresh()
       uploadController.current = null
-      await allowance.refresh()
+      setAwaitingApproval(false)
       setUploading(false)
       setCancelling(false)
     }
   }
 
   const handleDelete = async (path: string) => {
-    const res = await fetch('/api/files/delete', {
-      method: 'DELETE',
-      body: JSON.stringify({ path }),
-      headers: { 'Content-Type': 'application/json' },
-    })
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/files/delete', {
+        method: 'DELETE',
+        body: JSON.stringify({ path }),
+        headers: { 'Content-Type': 'application/json' },
+      })
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error || 'Could not delete the file. Try again.')
+      }
+      setSnapshot(previous => previous && { ...previous, files: previous.files.filter(file => file.path !== path) })
+      setPreviewPath(previous => previous === path ? '' : previous)
       setNotice('File deleted')
-      allowance.refresh()
-      fetchFiles()
-    } else {
-      setNotice('Delete failed')
+      void allowance.refresh()
+      await refreshFiles.current(true)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not delete the file. Try again.')
+      void refreshFiles.current(true)
     }
   }
 
@@ -172,6 +226,7 @@ export default function FileShare({
 
   return (
     <div className={className || 'rounded-3xl border border-zinc-700/70 bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950 p-5'}>
+      {onUnreadChange && <SharedFileNotifications key={resolvedScopeId} files={snapshot?.files ?? null} filesOpen={filesOpen} legacyAvailable={snapshot?.legacyAvailable ?? false} onUnreadChange={onUnreadChange} />}
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-white">Share File</span>
         <span className="text-xs text-zinc-400">{loadingList ? 'Syncing…' : `${files.length} files`}</span>
@@ -258,6 +313,7 @@ export default function FileShare({
           </li>
         })}
       </ul>
+      {snapshot && !files.length && !syncNotice && <p className="text-xs text-zinc-400">No files shared yet.</p>}
       <details className="mt-3 text-xs text-zinc-400">
         <summary className="cursor-pointer py-1 hover:text-zinc-200">Upload allowance</summary>
         <FileAllowance allowance={allowance} />

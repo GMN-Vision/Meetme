@@ -43,7 +43,7 @@ test('multi-chunk upload becomes visible in another participant view and downloa
   };
   const mocks = {
     '@/lib/db': async () => {}, '@/models/SharedFile': model,
-    '@/models/Meeting': { exists: async () => false, findOne: async () => ({ hostEmail: 'uploader@example.com', activeSessionStartedAt: new Date(), endedAt: null }) },
+    '@/models/Meeting': { exists: async ({ meetingId, hostEmail }) => meetingId === 'shared-room' && hostEmail === 'uploader@example.com', findOne: async () => ({ hostEmail: 'uploader@example.com', activeSessionStartedAt: new Date(), endedAt: null }) },
     'next-auth': { getServerSession: async () => identities.getStore() ? { user: { email: identities.getStore() } } : null },
     '@/lib/auth-options': { authOptions: {} },
     '@/lib/workspace-usage': {
@@ -51,12 +51,14 @@ test('multi-chunk upload becomes visible in another participant view and downloa
       assertStorageCapacity: async () => ({ ok: true }),
     },
     '@/lib/supabaseServer': { supabaseServer: { storage: { from: () => ({
-      list: async (_folder, options) => {
+      list: async (_folder, options, { signal }) => {
         if (legacyMode === 'throw') throw new Error('Legacy outage');
         if (legacyMode === 'error') return { error: { message: 'Legacy outage' } };
-        const files = legacyMode === 'many' ? Array.from({ length: 1105 }, (_, index) => ({ name: `old-${index}.txt` })) : [];
+        if (legacyMode === 'timeout') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+        const files = legacyMode === 'many' ? Array.from({ length: 1105 }, (_, index) => ({ name: `old-${index}.txt` })) : legacyMode === 'one' ? [{ name: 'legacy.pdf' }] : [];
         return { data: files.slice(options.offset, options.offset + options.limit) };
       },
+      remove: async () => { legacyMode = 'ok'; return { error: null }; },
       download: async () => ({ data: new Blob(['older file']), error: null }),
     }) } } },
   };
@@ -144,12 +146,19 @@ test('multi-chunk upload becomes visible in another participant view and downloa
   for (const range of ['bytes=1000000000-', 'bytes=0-1,4-5', 'bytes=-0', 'bytes=abc']) {
     assert.equal((await participantFetch(downloadUrl, { headers: { Range: range } })).status, 416);
   }
-  for (legacyMode of ['error', 'throw']) {
+  for (legacyMode of ['error', 'throw', 'timeout']) {
     const result = await listing(); assert.equal(result.files[0].path, uploadPath); assert.ok(result.warning);
+    assert.equal(result.legacyAvailable, false);
     assert.equal((await participantFetch(downloadUrl)).status, 200);
   }
   legacyMode = 'many'; assert.equal((await listing()).files.length, 1106, 'legacy pagination does not hide older uploads');
-  legacyMode = 'ok';
+  legacyMode = 'one';
+  const removeLegacy = user => participantFetch('/api/files/delete', { method: 'DELETE', headers: user ? { 'x-test-user': user } : {}, body: JSON.stringify({ path: 'shared-room/legacy.pdf' }) });
+  assert.equal((await removeLegacy()).status, 401);
+  assert.equal((await removeLegacy('participant@example.com')).status, 403);
+  assert.ok((await listing()).files.some(file => file.name === 'legacy.pdf'));
+  assert.equal((await removeLegacy('uploader@example.com')).status, 200);
+  assert.ok(!(await listing()).files.some(file => file.name === 'legacy.pdf'));
   const otherUserDelete = await participantFetch('/api/files/delete', { method: 'DELETE', headers: { 'x-test-user': 'participant@example.com' }, body: JSON.stringify({ path: uploadPath }) });
   assert.equal(otherUserDelete.status, 403);
   const deleted = await participantFetch('/api/files/delete', { method: 'DELETE', headers: { 'x-test-user': 'uploader@example.com' }, body: JSON.stringify({ path: uploadPath }) });
@@ -233,6 +242,51 @@ for (const componentName of ['FileShare', 'UploadMedia']) {
     assert.equal(view.root.findAllByType('a').length, 0, 'deleted files disappear on the next poll');
   });
 }
+
+test('FileShare keeps older files through a partial outage and ignores a stale poll after deletion', async t => {
+  const React = require('react');
+  const { create, act } = require('react-test-renderer');
+  const previousWindow = global.window, previousDocument = global.document;
+  let poll, releasePoll, staleSignal, view, pendingPolls = 0;
+  const browser = Object.assign(new EventTarget(), {
+    setInterval: refresh => { poll = refresh; }, clearInterval() {},
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+  });
+  global.window = browser;
+  global.document = new EventTarget();
+  t.after(() => { if (view) act(() => view.unmount()); global.window = previousWindow; global.document = previousDocument; });
+  const legacy = { name: 'Legacy.pdf', path: 'room/legacy.pdf' };
+  const uploaded = { name: 'New.pdf', path: 'local/room/new' };
+  let mode = 'initial', unread;
+  t.mock.method(global, 'fetch', async (_url, options) => {
+    if (options.method === 'DELETE') { mode = 'deleted'; return Response.json({ ok: true }); }
+    if (mode === 'initial') return Response.json({ files: [legacy], legacyAvailable: true });
+    if (mode === 'partial') return Response.json({ files: [uploaded], legacyAvailable: false, warning: 'Older files unavailable' });
+    if (mode === 'deleted') return Response.json({ files: [], legacyAvailable: false });
+    pendingPolls++;
+    staleSignal = options.signal;
+    return new Promise(resolve => { releasePoll = () => resolve(Response.json({ files: [uploaded, legacy], legacyAvailable: true })); });
+  });
+  const FileShare = load('components/FileShare.tsx', {
+    './FileAllowance': { __esModule: true, default: () => null, useFileAllowance: () => ({ limits: null, refresh: async () => {} }) },
+  }).default;
+  await act(async () => { view = create(React.createElement(FileShare, { meetingId: 'room', onUnreadChange: count => { unread = count; } })); });
+  const links = () => view.root.findAllByType('a').map(link => link.props['aria-label']);
+  assert.deepEqual(links(), ['Download Legacy.pdf']);
+  mode = 'partial';
+  await act(async () => { browser.dispatchEvent(new Event('online')); });
+  assert.deepEqual(links(), ['Download New.pdf', 'Download Legacy.pdf']);
+  assert.equal(unread, 1);
+  mode = 'stale';
+  await act(async () => { poll(); poll(); });
+  assert.equal(pendingPolls, 1);
+  await act(async () => { await view.root.findByProps({ 'aria-label': 'Delete New.pdf' }).props.onClick(); });
+  assert.equal(staleSignal.aborted, true);
+  assert.deepEqual(links(), ['Download Legacy.pdf']);
+  assert.equal(unread, 0);
+  await act(async () => { releasePoll(); });
+  assert.deepEqual(links(), ['Download Legacy.pdf'], 'the delayed response cannot restore a deleted file');
+});
 
 test('room navbar shows host approval control only to signed-in users', async t => {
   const React = require('react');

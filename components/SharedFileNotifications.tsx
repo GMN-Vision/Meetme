@@ -1,51 +1,46 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type SharedItem = { path: string }
 
 // Tracks new uploads for the Files button's unread badge. No toast is rendered.
-export default function SharedFileNotifications({ meetingId, onUnreadChange }: {
-  meetingId: string
-  onUnreadChange?: (count: number) => void
+export default function SharedFileNotifications({ files, filesOpen, legacyAvailable, onUnreadChange }: {
+  files: SharedItem[] | null
+  filesOpen: boolean
+  legacyAvailable: boolean
+  onUnreadChange: (count: number) => void
 }) {
-  const [unread, setUnread] = useState<string[]>([])
-
-  useEffect(() => { onUnreadChange?.(unread.length) }, [unread.length, onUnreadChange])
+  const seen = useRef<Set<string> | null>(null)
+  const unread = useRef(new Set<string>())
+  const hasLegacyBaseline = useRef(false)
+  const [wideLayout, setWideLayout] = useState(false)
 
   useEffect(() => {
-    const clearUnread = () => setUnread([])
-    window.addEventListener('room:open-files', clearUnread)
-    return () => window.removeEventListener('room:open-files', clearUnread)
+    const query = window.matchMedia('(min-width: 1280px)')
+    const update = () => setWideLayout(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    let seen: Set<string> | null = null
-    let timer: number
-    setUnread([])
-
-    const poll = async () => {
-      try {
-        const response = await fetch(`/api/files/list?meetingId=${encodeURIComponent(meetingId)}`, { cache: 'no-store' })
-        if (!response.ok) return
-        const data = await response.json()
-        if (cancelled || !Array.isArray(data.files)) return
-        const files: SharedItem[] = data.files
-        if (seen) {
-          const added = files.map(file => file.path).filter(path => !seen!.has(path))
-          setUnread(previous => [...added, ...previous].filter(path => files.some(file => file.path === path)).slice(0, 10))
-        } else {
-          seen = new Set()
+    const panelVisible = filesOpen || wideLayout
+    if (panelVisible) unread.current.clear()
+    if (files) {
+      const paths = new Set(files.map(file => file.path))
+      const previous = seen.current
+      if (!panelVisible && previous) {
+        for (const path of paths) {
+          if (!previous.has(path) && (hasLegacyBaseline.current || path.startsWith('local/'))) unread.current.add(path)
         }
-        files.forEach(file => seen!.add(file.path))
-      } catch { /* Retry after temporary network errors. */ }
+        for (const path of unread.current) if (!paths.has(path)) unread.current.delete(path)
+      }
+      seen.current = paths
+      if (legacyAvailable) hasLegacyBaseline.current = true
     }
-
-    const tick = async () => { await poll(); if (!cancelled) timer = window.setTimeout(tick, 3000) }
-    void tick()
-    return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [meetingId])
+    onUnreadChange(Math.min(unread.current.size, 10))
+  }, [files, filesOpen, legacyAvailable, onUnreadChange, wideLayout])
 
   return null
 }

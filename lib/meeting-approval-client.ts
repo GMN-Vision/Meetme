@@ -11,11 +11,12 @@ export function getMeetingApprovalToken(meetingId: string) {
   return roomTokens.get(meetingId) || '';
 }
 
-export async function requestMeetingApproval(meetingId: string, type: ApprovalType, payload: Record<string, unknown>, requesterName: string) {
+export async function requestMeetingApproval(meetingId: string, type: ApprovalType, payload: Record<string, unknown>, requesterName: string, signal?: AbortSignal) {
   const token = getMeetingApprovalToken(meetingId);
   if (!token) throw new Error('Meeting approval is unavailable. Rejoin the room and try again.');
   const response = await fetch('/api/meeting-approvals', {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ meetingId, type, requesterName, ...payload }),
   });
@@ -24,12 +25,14 @@ export async function requestMeetingApproval(meetingId: string, type: ApprovalTy
   return String(result.requestId);
 }
 
-export async function waitForMeetingApproval(meetingId: string, requestId: string) {
+export async function waitForMeetingApproval(meetingId: string, requestId: string, signal?: AbortSignal) {
   for (let attempt = 0; attempt < 450; attempt++) {
+    signal?.throwIfAborted();
     const token = getMeetingApprovalToken(meetingId);
     const response = await fetch(`/api/meeting-approvals?meetingId=${encodeURIComponent(meetingId)}&requestId=${encodeURIComponent(requestId)}`, {
-      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal,
     }).catch(() => null);
+    signal?.throwIfAborted();
     if (!response || response.status === 429 || response.status >= 500) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       continue;
