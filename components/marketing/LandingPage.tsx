@@ -7,14 +7,11 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Link2,
   Mic,
   MonitorPlay,
   MessageCircle,
   PencilLine,
-  Play,
   ShieldCheck,
   Users,
   Video,
@@ -55,8 +52,8 @@ function MeetingWindow() {
         <p className="min-w-0 truncate text-[11px] font-medium text-[var(--palette-text)]">Product sync</p>
         <span className="hidden text-[11px] text-[var(--palette-muted)] sm:inline">482 913 7742</span>
         <span className="ml-auto hidden rounded bg-[var(--palette-base)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--palette-muted)] sm:inline">Encrypted</span>
-        <span className="flex items-center gap-1.5 text-[10px] font-medium text-rose-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />REC 00:12:47
+        <span className="mkt-recording flex items-center gap-1.5 text-[10px] font-semibold">
+          <span className="h-1.5 w-1.5 rounded-full" />REC 00:12:47
         </span>
       </div>
 
@@ -69,7 +66,7 @@ function MeetingWindow() {
             <div key={tile.name} className="relative aspect-[4/3] overflow-hidden rounded-md bg-[var(--palette-base)]">
               <img src={`/images/people/${tile.person}.png`} alt="" aria-hidden="true" className="h-full w-full object-cover" />
               <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">{tile.name}</span>
-              <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded bg-black/55">
+              <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded bg-black/55 text-white">
                 <MicIcon muted={tile.muted} />
               </span>
             </div>
@@ -79,7 +76,7 @@ function MeetingWindow() {
         <div className="mt-1.5 flex items-center gap-2 rounded-md border border-[var(--palette-surface)] bg-black/70 px-2.5 py-2">
           <span className="rounded border border-white/25 px-1 text-[9px] font-bold leading-4 text-white/75">CC</span>
           <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-white sm:text-xs">Let’s ship the review deck on Friday and invite the lab team.</p>
-          <span className="hidden items-center gap-1 text-[9px] font-semibold text-[var(--palette-accent)] sm:inline-flex">
+          <span className="mkt-caption-language hidden items-center gap-1 text-[9px] font-semibold sm:inline-flex">
             <Globe2 className="h-2.5 w-2.5" />EN
           </span>
         </div>
@@ -101,7 +98,7 @@ function MeetingWindow() {
 
 function MicIcon({ muted }: { muted: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke={muted ? 'var(--palette-accent)' : 'var(--palette-text)'} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke={muted ? 'var(--brand-gold)' : 'currentColor'} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       {muted && <path d="M3 3l18 18" />}
@@ -121,20 +118,19 @@ export function LandingPage() {
   return (
     <>
       <div className="mkt-page -mt-[88px] md:-mt-24">
-        <section className="mkt-hero relative overflow-hidden px-4 pb-14 pt-28 sm:px-6 sm:pt-32">
-          <div className="mkt-orb" aria-hidden="true" />
-          <div className="mkt-orb" aria-hidden="true" />
-          <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <section className="mkt-hero relative overflow-hidden px-4 pb-14 pt-28 sm:px-6 sm:pb-20 sm:pt-36">
+          <div className="mkt-aurora" aria-hidden="true" />
+          <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--palette-text)] backdrop-blur">
-                <Video className="h-3 w-3 text-white" />
+              <p className="mkt-hero-label inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] backdrop-blur">
+                <Video className="h-3 w-3" />
                 Video meetings · Live captions · AI notes
               </p>
-              <h1 className="mt-5 text-4xl font-bold leading-[1.04] tracking-[-0.03em] text-white sm:text-5xl lg:text-[3.6rem]">
+              <h1 className="mt-5 text-4xl font-bold leading-[1.04] tracking-[-0.045em] text-[var(--palette-text)] sm:text-5xl lg:text-[3.6rem]">
                 Connect. Converse.
                 <span className="mkt-headline-accent mt-1 block">Collaborate. Create.</span>
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-7 text-[var(--palette-text)] sm:text-lg">
+              <p className="mt-5 max-w-lg text-base leading-7 text-[var(--palette-muted)] sm:text-lg">
                 Video meetings, recordings, and everything in between. Bring your people together with Melanam, right in your browser.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -148,27 +144,26 @@ export function LandingPage() {
                 </button>
               </div>
               <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--palette-muted)]">
-                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-white" />{free.maxParticipants} people on Free</li>
-                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-white" />{free.maxMeetingMinutes / 60}-hour meetings</li>
-                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-white" />No downloads</li>
-                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-white" />No card required</li>
+                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />{free.maxParticipants} people on Free</li>
+                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />{free.maxMeetingMinutes / 60}-hour meetings</li>
+                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />No downloads</li>
+                <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />No card required</li>
               </ul>
             </div>
 
             <MeetingWindow />
           </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-[var(--palette-base)]" aria-hidden="true" />
         </section>
 
         <section className="mkt-stats border-y" aria-label="Melanam at a glance">
-          <div className="mx-auto grid max-w-6xl grid-cols-2 divide-x divide-white/[0.07] px-4 sm:px-6 lg:grid-cols-4">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 divide-x divide-[var(--palette-border)] px-4 sm:px-6 lg:grid-cols-4">
             {[
               { value: '600', label: 'people in one meeting' },
               { value: '32', label: 'caption languages' },
               { value: '48 h', label: 'maximum meeting length' },
               { value: '1 link', label: 'for guests to join' },
             ].map((stat, index) => (
-              <div key={stat.label} className={`px-4 py-6 ${index > 1 ? 'border-t border-[var(--palette-surface)] lg:border-t-0' : ''}`}>
+              <div key={stat.label} className={`px-4 py-6 ${index > 1 ? 'border-t border-[var(--palette-border)] lg:border-t-0' : ''}`}>
                 <p className="text-2xl font-bold text-[var(--palette-accent)]">{stat.value}</p>
                 <p className="mt-1 text-xs text-[var(--palette-muted)]">{stat.label}</p>
               </div>

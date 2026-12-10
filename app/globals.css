@@ -229,11 +229,6 @@ input[type='datetime-local'] { min-width: 0; max-width: 100%; }
 /* Marketing landing page. Layout is Tailwind; these are the shared surfaces. */
 .mkt-page { position: relative; background: radial-gradient(ellipse 130% 55% at 50% 0%, var(--palette-surface) 0%, var(--palette-base) 48%, var(--palette-base) 100%); }
 .mkt-page :is(h1, h2, h3) { text-transform: none; }
-.mkt-hero { background: radial-gradient(ellipse 80% 65% at 16% -8%, var(--palette-border) 0%, var(--palette-raised) 30%, var(--palette-surface) 62%, var(--palette-base) 100%); background-size: 200% 200%; animation: mkt-shift 16s ease-in-out infinite alternate; }
-.mkt-hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 55% 45% at 20% 16%, #ffd9ac24, transparent 62%), radial-gradient(ellipse 45% 45% at 88% 4%, #ffb0662e, transparent 65%); }
-@keyframes mkt-shift { from { background-position: 0% 10%; } to { background-position: 100% 90%; } }
-.mkt-orb { position: absolute; border-radius: 999px; filter: blur(70px); opacity: .55; pointer-events: none; animation: mkt-drift 12s ease-in-out infinite alternate; will-change: transform; }
-@keyframes mkt-drift { from { transform: translate3d(-4%, -5%, 0) scale(.9); } to { transform: translate3d(8%, 7%, 0) scale(1.12); } }
 
 
 
@@ -344,8 +339,6 @@ input[type='datetime-local'] { min-width: 0; max-width: 100%; }
 .mkt-page .comparison-table .comparison-highlight { background: #e8a05e12; }
 /* The hero motion is the product's identity; keep it on even when the OS asks for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  .mkt-hero, .mkt-cta { animation-duration: 8s !important; animation-iteration-count: infinite !important; }
-  .mkt-orb { animation-duration: 6s !important; animation-iteration-count: infinite !important; }
   .mkt-card { transition-duration: .2s !important; }
 }
 
