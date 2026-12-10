@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { uploadSharedFile } from '@/lib/file-upload-client';
-import { getPresentationKind } from '@/lib/shared-file-types';
+import { getPresentationKind, sharedFileExtension } from '@/lib/shared-file-types';
 import {
   JITSI_SCREEN_REQUEST_EVENT,
   getSharedVideoUrl,
@@ -77,7 +77,7 @@ export default function PresentPage() {
   const [isHost, setIsHost] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [renderMode, setRenderMode] = useState<
-    'office' | 'fallback' | 'media' | 'image' | ''
+    'office' | 'fallback' | 'media' | 'image' | 'html' | ''
   >('');
 
   const kind = getPresentationKind(file.name);
@@ -102,6 +102,38 @@ export default function PresentPage() {
     const controller = new AbortController();
     let editor: { destroyEditor?: () => void } | null = null;
     let objectUrl = '';
+    let fallbackStarted = false;
+
+    const openPdfFallback = async (token: string, cause: unknown) => {
+      if (fallbackStarted || controller.signal.aborted) return;
+      fallbackStarted = true;
+      setLoading(true);
+      try {
+        const response = await fetch(
+          `/api/files/presentation?path=${encodeURIComponent(file.path)}&meetingId=${encodeURIComponent(file.meetingId)}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+            cache: 'no-store',
+          },
+        );
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || (cause instanceof Error ? cause.message : 'The file could not be opened.'));
+        }
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSource(`${objectUrl}#toolbar=0&navpanes=0`);
+        setRenderMode('fallback');
+      } catch (fallbackError) {
+        if (!controller.signal.aborted) {
+          setError(fallbackError instanceof Error ? fallbackError.message : 'The file could not be opened.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
 
     const prepare = async () => {
       setLoading(true);
@@ -130,6 +162,7 @@ export default function PresentPage() {
         }
 
         if (usesOmniEdit) {
+          const isLegacyWord = sharedFileExtension(file.name) === 'doc';
           try {
             const response = await fetch(
               `/api/omniedit/config?path=${encodeURIComponent(file.path)}&meetingId=${encodeURIComponent(file.meetingId)}`,
@@ -161,46 +194,21 @@ export default function PresentPage() {
 
             editor = new window.DocsAPI.DocEditor(
               'omniedit-editor',
-              body.config,
+              isLegacyWord ? {
+                ...body.config,
+                events: { ...body.config.events, onError: () => void openPdfFallback(documentAccessToken, undefined) },
+              } : body.config,
             );
 
-            setRenderMode('office');
-            setLoading(false);
-            return;
-          } catch (officeError: any) {
-            if (controller.signal.aborted) return;
-
-            // Preserve the existing PowerPoint-to-PDF fallback.
-            if (kind !== 'slides') throw officeError;
-
-            const response = await fetch(
-              `/api/files/presentation?path=${encodeURIComponent(file.path)}&meetingId=${encodeURIComponent(file.meetingId)}`,
-              {
-                headers: { Authorization: `Bearer ${documentAccessToken}` },
-                signal: controller.signal,
-                cache: 'no-store',
-              },
-            );
-
-            if (!response.ok) {
-              const body = await response.json().catch(() => ({}));
-              throw new Error(
-                body.error || officeError.message ||
-                'The presentation could not be opened.',
-              );
+            if (!fallbackStarted) {
+              setRenderMode('office');
+              setLoading(false);
             }
-
-            const blob = await response.blob();
-
+            return;
+          } catch (officeError) {
             if (controller.signal.aborted) return;
-
-            objectUrl = URL.createObjectURL(blob);
-            setSource(`${objectUrl}#toolbar=0&navpanes=0`);
-            setRenderMode('fallback');
-            setNotice(
-              'Opened using the presentation compatibility viewer.',
-            );
-            setLoading(false);
+            if (kind !== 'slides' && !isLegacyWord) throw officeError;
+            await openPdfFallback(documentAccessToken, officeError);
             return;
           }
         }
@@ -208,9 +216,9 @@ export default function PresentPage() {
         if (kind === 'image') {
           setSource(getSharedVideoUrl(file.path, window.location.origin));
           setRenderMode('image');
-        } else if (kind === 'media') {
+        } else if (kind === 'media' || kind === 'html') {
           setSource(getSharedVideoUrl(file.path, window.location.origin));
-          setRenderMode('media');
+          setRenderMode(kind);
         } else {
           throw new Error('This file type is not supported.');
         }
@@ -243,6 +251,7 @@ export default function PresentPage() {
     file.path,
     file.name,
     file.meetingId,
+    file.participantKey,
     kind,
     usesOmniEdit,
   ]);
@@ -321,10 +330,9 @@ export default function PresentPage() {
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
         {usesOmniEdit && (
-          <div
-            id="omniedit-editor"
-            className="absolute inset-0 h-full w-full"
-          />
+          <div className={`absolute inset-0 ${renderMode === 'fallback' || error ? 'hidden' : ''}`}>
+            <div id="omniedit-editor" className="h-full w-full" />
+          </div>
         )}
 
         {loading && (
@@ -334,9 +342,10 @@ export default function PresentPage() {
         )}
 
         {!loading && error && (
-          <p role="alert" className="z-10 max-w-xl p-6 text-center text-amber-300">
-            {error}
-          </p>
+          <div className="z-10 max-w-xl p-6 text-center text-amber-300">
+            <p role="alert">{error}</p>
+            {file.path && <a href={`/api/files/download?path=${encodeURIComponent(file.path)}`} className="mt-2 inline-block text-sky-300 underline">Download file</a>}
+          </div>
         )}
 
         {!loading && !error && renderMode === 'image' && (
@@ -352,10 +361,11 @@ export default function PresentPage() {
 
         {!loading &&
           !error &&
-          (renderMode === 'media' || renderMode === 'fallback') && (
+          (renderMode === 'media' || renderMode === 'fallback' || renderMode === 'html') && (
             <iframe
               title={file.name}
               src={source}
+              sandbox={renderMode === 'html' ? '' : undefined}
               className="h-full w-full border-0 bg-white"
             />
           )}

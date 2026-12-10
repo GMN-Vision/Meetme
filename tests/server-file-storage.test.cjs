@@ -54,7 +54,8 @@ test('server uploads reserve quota, enforce ownership and offsets, stream downlo
   const init = (size = 10, meetingId = 'room') => POST(new Request('https://app/api/files/upload', {
     method: 'POST', body: JSON.stringify({ meetingId, name: 'résumé.txt', size }),
   }));
-  assert.equal((await init(100 * 1024 ** 2 + 1)).status, 413);
+  assert.equal((await init(250 * 1024 ** 2 + 1)).status, 413);
+  assert.equal((await init(250 * 1024 ** 2)).status, 402, 'the per-file limit allows 250 MB before checking remaining storage');
   assert.equal((await init(1, '../escape')).status, 400);
   email = ''; assert.equal((await init()).status, 401); email = 'owner@example.com';
   const response = await init(); assert.equal(response.status, 200);
@@ -202,7 +203,7 @@ test('allowance API shows each plan limit and reduces the send allowance to rema
       getWorkspaceStorageUsageBytes: async () => used,
     },
   });
-  for (const [key, maximum] of Object.entries({ free: 100 * 1024 ** 2, pro: 1024 ** 3, business: 5 * 1024 ** 3, enterprise: 10 * 1024 ** 3 })) {
+  for (const [key, maximum] of Object.entries({ free: 250 * 1024 ** 2, pro: 1024 ** 3, business: 5 * 1024 ** 3, enterprise: 10 * 1024 ** 3 })) {
     plan = key;
     const response = await GET(); assert.equal(response.status, 200);
     const allowance = await response.json();

@@ -10,14 +10,15 @@ import {
   getMeetingStorageRoot,
 } from '@/lib/meeting-storage';
 import { sharedFileExtension } from '@/lib/shared-file-types';
-import { convertPresentationToPdf } from '@/lib/powerpoint-presentation';
+import { convertPresentationToPdf, convertWordDocumentToPdf } from '@/lib/powerpoint-presentation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import Meeting from '@/models/Meeting';
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
-const MAX_SLIDES_BYTES = 100 * 1024 ** 2;
+const MAX_PREVIEW_BYTES = 100 * 1024 ** 2;
+const previewTooLarge = new Error('PDF previews support files up to 100 MB. You can still download this file.');
 
 // Uses the same shared-file access model as the existing download route.
 export async function GET(request: Request) {
@@ -58,15 +59,10 @@ export async function GET(request: Request) {
     const meeting = await Meeting.findOne({ meetingId }).select('hostEmail sharedPresentation').lean();
     const session = await getServerSession(authOptions);
     const isHost = Boolean(session?.user?.email && String(session.user.email).toLowerCase() === String(meeting?.hostEmail || '').toLowerCase());
-    if (!isHost && meeting?.sharedPresentation?.path !== key) {
-      return NextResponse.json({ error: 'Only the host can prepare PowerPoint presentations.' }, { status: 403 });
-    }
-
     let name: string;
-    let bytes: Uint8Array;
+    let readBytes: () => Promise<Uint8Array | null>;
     if (key.startsWith('local/')) {
       const location = diskPath(key);
-      await dbConnect();
       const file = await SharedFile.findOne({
         path: key,
         meetingId,
@@ -74,9 +70,11 @@ export async function GET(request: Request) {
       }).lean();
       if (!file) return NextResponse.json({ error: 'Shared presentation not found.' }, { status: 404 });
       name = file.name;
-      if (file.size > MAX_SLIDES_BYTES) return NextResponse.json({ error: 'Slide previews support presentations up to 100 MB. You can still download this file.' }, { status: 413 });
-      if ((await stat(location)).size !== file.size) return NextResponse.json({ error: 'Shared presentation is incomplete.' }, { status: 404 });
-      bytes = await readFile(location);
+      readBytes = async () => {
+        if (file.size > MAX_PREVIEW_BYTES) throw previewTooLarge;
+        const info = await stat(location).catch(() => null);
+        return info?.size === file.size ? readFile(location) : null;
+      };
     } else {
       const root = getMeetingStorageRoot('meeting', meetingId);
       if (!key.startsWith(`${root}/`) || key.length <= root.length + 1) {
@@ -87,27 +85,33 @@ export async function GET(request: Request) {
       }
 
       name = key.split('/').pop() || '';
-      const { data, error } = await supabaseServer.storage.from(MEETING_FILES_BUCKET).download(key);
-      if (error || !data) return NextResponse.json({ error: 'Shared presentation not found.' }, { status: 404 });
-      if (data.size > MAX_SLIDES_BYTES) return NextResponse.json({ error: 'Slide previews support presentations up to 100 MB.' }, { status: 413 });
-      bytes = new Uint8Array(await data.arrayBuffer());
+      readBytes = async () => {
+        const { data, error } = await supabaseServer.storage.from(MEETING_FILES_BUCKET).download(key);
+        if (error || !data) return null;
+        if (data.size > MAX_PREVIEW_BYTES) throw previewTooLarge;
+        return new Uint8Array(await data.arrayBuffer());
+      };
     }
     const extension = sharedFileExtension(name);
-    if (extension === 'pdf') {
-      return new Response(new Uint8Array(bytes), { headers: {
-        'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="document.pdf"',
-        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      } });
+    if (extension !== 'doc' && !isHost && meeting?.sharedPresentation?.path !== key) {
+      return NextResponse.json({ error: 'Only the host can prepare PowerPoint presentations.' }, { status: 403 });
     }
-    if (!['ppt', 'pptx', 'pps', 'ppsx', 'odp'].includes(extension)) {
-      return NextResponse.json({ error: 'Select a PowerPoint or OpenDocument presentation.' }, { status: 400 });
+    const slides = ['ppt', 'pptx', 'pps', 'ppsx', 'odp'].includes(extension);
+    if (!slides && extension !== 'doc' && extension !== 'pdf') {
+      return NextResponse.json({ error: 'This file type does not support PDF previews.' }, { status: 415 });
     }
-    const pdf = await convertPresentationToPdf(bytes, extension);
+    const bytes = await readBytes();
+    if (!bytes) return NextResponse.json({ error: 'The shared file is unavailable or incomplete.' }, { status: 404 });
+    const pdf = slides ? await convertPresentationToPdf(bytes, extension)
+      : extension === 'doc' ? await convertWordDocumentToPdf(bytes) : bytes;
     return new Response(new Uint8Array(pdf), { headers: {
-      'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="slides.pdf"',
+      'Content-Type': 'application/pdf', 'Content-Disposition': slides ? 'inline; filename="slides.pdf"' : 'inline; filename="document.pdf"',
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     } });
   } catch (error: any) {
+    if (error === previewTooLarge) {
+      return NextResponse.json({ error: previewTooLarge.message }, { status: 413 });
+    }
     return NextResponse.json({ error: error.message || 'Unable to prepare this presentation.' }, { status: 503 });
   }
 }

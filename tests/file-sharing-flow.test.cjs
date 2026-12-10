@@ -135,6 +135,9 @@ test('multi-chunk upload becomes visible in another participant view and downloa
   const activeContent = await participantFetch('/api/files/download?path=shared-room/page.html&preview=1');
   assert.match(activeContent.headers.get('content-disposition'), /^attachment;/);
   assert.equal(activeContent.headers.get('content-type'), 'application/octet-stream');
+  const legacyHtmlPreview = await participantFetch('/api/files/download?path=shared-room/page.html&preview=1', { headers: { 'Sec-Fetch-Dest': 'iframe' } });
+  assert.equal(legacyHtmlPreview.headers.get('content-type'), 'text/html');
+  assert.match(legacyHtmlPreview.headers.get('content-security-policy'), /^sandbox; default-src 'none'/);
   const suffix = await participantFetch(downloadUrl, { headers: { Range: 'bytes=-1031' } });
   assert.equal(suffix.status, 206);
   assert.deepEqual(Buffer.from(await suffix.arrayBuffer()), bytes.subarray(-1031));
@@ -166,18 +169,27 @@ test('multi-chunk upload becomes visible in another participant view and downloa
     ['slides.ppt', 'application/vnd.ms-powerpoint', 'application/octet-stream'],
     ['slides.PPTX', '', 'application/octet-stream'],
     ['notes.docx', '', 'application/octet-stream'],
-    ['local-page.html', 'text/html', 'application/octet-stream'],
-    ['local-page.HTM', '', 'application/octet-stream'],
+    ['notes.DOC', 'application/msword', 'application/octet-stream'],
+    ['local-page.html', 'text/html', 'text/html'],
+    ['local-page.HTM', '', 'text/html'],
     ['files.zip', 'application/zip', 'application/octet-stream'],
   ]) {
     const content = randomBytes(1031);
     const media = new Blob([content], { type: mime }); media.name = name;
     await load('lib/file-upload-client.ts').uploadSharedFile(media, 'shared-room', () => {});
     assert.ok((await listing()).files.some(file => file.name === name), `${name} is accepted and listed`);
-    const response = await participantFetch(`/api/files/download?path=${encodeURIComponent(uploadPath)}&preview=1`);
+    const response = await participantFetch(`/api/files/download?path=${encodeURIComponent(uploadPath)}&preview=1`, { headers: { 'Sec-Fetch-Dest': 'iframe' } });
     assert.equal(response.status, 200, name);
     assert.equal(response.headers.get('content-type'), previewType, name);
-    if (/\.html?$/i.test(name)) assert.match(response.headers.get('content-disposition'), /^attachment;/, `${name} downloads safely`);
+    if (/\.html?$/i.test(name)) {
+      assert.match(response.headers.get('content-disposition'), /^inline;/);
+      assert.match(response.headers.get('content-security-policy'), /^sandbox; default-src 'none'/);
+    }
+    if (/\.(html?|doc)$/i.test(name)) {
+      const attachment = await participantFetch(`/api/files/download?path=${encodeURIComponent(uploadPath)}`);
+      assert.match(attachment.headers.get('content-disposition'), /^attachment;/);
+      assert.deepEqual(Buffer.from(await attachment.arrayBuffer()), content);
+    }
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), content, `${name} retains all bytes`);
   }
 });

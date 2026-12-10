@@ -1,6 +1,7 @@
 export type BillingCycle = 'monthly' | 'annual';
 export type PlanKey = 'free' | 'pro' | 'business' | 'enterprise';
 export type CreditPackKey = 'starter' | 'growth' | 'scale';
+export const FREE_FILE_LIMIT_MB = 250;
 
 export type PlanFeatureKey =
   | 'rooms'
@@ -153,7 +154,7 @@ export const BILLING_PLANS: BillingPlan[] = [
       summaries: 'Not included',
       recordings: '5 hours/month / 3 hours per recording / 5 GB / 7-day retention',
       storage: '1 GB workspace storage',
-      fileSharing: '100 MB per file, media, or document upload',
+      fileSharing: `${FREE_FILE_LIMIT_MB} MB per file, media, or document upload`,
       livestreams: 'Not included',
       whiteboards: '1 Excalidraw board per meeting',
       adminControls: 'Not included',

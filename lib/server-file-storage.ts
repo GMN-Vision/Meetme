@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import SharedFile from '@/models/SharedFile';
 import dbConnect from '@/lib/db';
-import { PREVIEW_TYPES, sharedFileExtension } from '@/lib/shared-file-types';
+import { sharedFileResponseHeaders } from '@/lib/shared-file-types';
+import { FREE_FILE_LIMIT_MB } from '@/lib/billing-plans';
 
 export const CHUNK_BYTES = 4 * 1024 * 1024;
-export const FILE_LIMITS = { free: 100 * 1024 ** 2, pro: 1024 ** 3, business: 5 * 1024 ** 3, enterprise: 10 * 1024 ** 3 };
+export const FILE_LIMITS = { free: FREE_FILE_LIMIT_MB * 1024 ** 2, pro: 1024 ** 3, business: 5 * 1024 ** 3, enterprise: 10 * 1024 ** 3 };
 export const storageRoot = () => path.resolve(process.env.FILE_STORAGE_PATH || path.join(process.cwd(), 'data', 'meeting-files'));
 
 export function diskPath(key: string) {
@@ -70,17 +71,12 @@ export async function localDownload(key: string, request?: Request) {
       return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${file.size}` } });
     }
   }
-  const mediaType = PREVIEW_TYPES[sharedFileExtension(file.name)];
-  const preview = request && new URL(request.url).searchParams.get('preview') === '1' && mediaType;
   const stream = Readable.toWeb(createReadStream(location, { start, end })) as ReadableStream;
   return new Response(stream, { status: range ? 206 : 200, headers: {
-    'Content-Type': preview ? mediaType : 'application/octet-stream',
+    ...sharedFileResponseHeaders(file.name, request),
     'Accept-Ranges': 'bytes',
     ...(range ? { 'Content-Range': `bytes ${start}-${end}/${file.size}` } : {}),
     'Content-Length': String(end - start + 1),
-    'Content-Disposition': `${preview ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
   } });
 }
 

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { MEETING_FILES_BUCKET } from '@/lib/meeting-storage'
 import { localDownload } from '@/lib/server-file-storage'
-import { PREVIEW_TYPES, sharedFileExtension } from '@/lib/shared-file-types'
+import { sharedFileResponseHeaders } from '@/lib/shared-file-types'
 
 export const runtime = 'nodejs'
 
@@ -31,17 +31,9 @@ export async function GET(req: Request) {
 
     const arrayBuffer = await data.arrayBuffer()
     const fileName = getFileNameFromPath(path)
-    const mediaType = PREVIEW_TYPES[sharedFileExtension(fileName)]
-    const preview = url.searchParams.get('preview') === '1' && mediaType
-
     return new Response(arrayBuffer, {
       status: 200,
-      headers: {
-        'Content-Type': preview ? mediaType : 'application/octet-stream',
-        'Content-Disposition': `${preview ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(fileName).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      },
+      headers: sharedFileResponseHeaders(fileName, req),
     })
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || String(err) }, { status: 500 })

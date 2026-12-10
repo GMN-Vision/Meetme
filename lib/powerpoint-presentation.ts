@@ -10,30 +10,39 @@ let activeConversions = 0;
 
 export async function convertPresentationToPdf(bytes: Uint8Array, extension: string) {
   if (!['ppt', 'pptx', 'pps', 'ppsx', 'odp'].includes(extension)) throw new Error('Unsupported presentation format.');
-  if (activeConversions >= 2) throw new Error('Other presentations are being prepared. Please retry shortly.');
-  const windowsBinary = 'C:/Program Files/LibreOffice/program/soffice.exe';
-  const binary = process.env.LIBREOFFICE_PATH || (process.platform === 'win32'
-    ? await access(windowsBinary).then(() => windowsBinary).catch(() => 'soffice.exe')
-    : 'libreoffice');
+  return convertToPdf(bytes, extension, 'impress_pdf_Export', 'PowerPoint presentation');
+}
+
+export async function convertWordDocumentToPdf(bytes: Uint8Array) {
+  return convertToPdf(bytes, 'doc', 'writer_pdf_Export', 'Word document preview');
+}
+
+async function convertToPdf(bytes: Uint8Array, extension: string, filter: string, label: string) {
+  if (activeConversions >= 2) throw new Error('Other files are being prepared. Please retry shortly.');
   activeConversions++;
+  let binary: string | undefined;
   let folder: string | undefined;
   try {
+    const windowsBinary = 'C:/Program Files/LibreOffice/program/soffice.exe';
+    binary = process.env.LIBREOFFICE_PATH || (process.platform === 'win32'
+      ? await access(windowsBinary).then(() => windowsBinary).catch(() => 'soffice.exe')
+      : 'libreoffice');
     folder = await mkdtemp(path.join(os.tmpdir(), 'melanam-slides-'));
-    const input = path.join(folder, `slides.${extension}`);
+    const input = path.join(folder, `preview.${extension}`);
     await writeFile(input, bytes);
     await run(binary, [
       `-env:UserInstallation=${pathToFileURL(path.join(folder, 'profile')).href}`,
-      '--headless', '--norestore', '--convert-to', 'pdf:impress_pdf_Export',
+      '--headless', '--norestore', '--convert-to', `pdf:${filter}`,
       '--outdir', folder, input,
     ], { timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true });
-    const pdf = await readFile(path.join(folder, 'slides.pdf'));
+    const pdf = await readFile(path.join(folder, 'preview.pdf'));
     if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid conversion output');
     return pdf;
   } catch (error: any) {
-    if (error.code === 'ENOENT' && error.path === binary) {
-      throw new Error('PowerPoint presentation requires LibreOffice on the app server. Configure LIBREOFFICE_PATH.');
+    if (binary && error.code === 'ENOENT' && error.path === binary) {
+      throw new Error(`${label} requires LibreOffice on the app server. Configure LIBREOFFICE_PATH.`);
     }
-    throw new Error('Unable to prepare these slides. Check that the presentation is valid and not password-protected.');
+    throw new Error('Unable to generate a PDF preview. Check that the file is valid and opens without a password.');
   } finally {
     activeConversions--;
     if (folder) {

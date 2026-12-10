@@ -10,23 +10,30 @@ const load = require('./load-typescript.cjs');
 
 test('shared slide preview uses the stored file name and is available to other participants', async () => {
   let stored = { name: 'shared.PPT', size: 4 };
+  let activePresentation = { path: 'local/room/id' };
   let conversions = 0;
   const { GET } = load('app/api/files/presentation/route.ts', {
     '@/lib/db': async () => {},
     '@/lib/meeting-document-access': { verifyActiveMeetingDocumentToken: async () => ({ participantKey: 'viewer' }) },
     'next-auth': { getServerSession: async () => ({ user: { email: 'viewer@example.com' } }) },
     '@/lib/auth-options': { authOptions: {} },
-    '@/models/Meeting': { findOne: () => ({ select: () => ({ lean: async () => ({ hostEmail: 'host@example.com', sharedPresentation: { path: 'local/room/id' } }) }) }) },
+    '@/models/Meeting': { findOne: () => ({ select: () => ({ lean: async () => ({ hostEmail: 'host@example.com', sharedPresentation: activePresentation }) }) }) },
     '@/models/SharedFile': { findOne: () => ({ lean: async () => stored }) },
     '@/lib/server-file-storage': { diskPath: () => '/shared-file' },
     '@/lib/supabaseServer': { supabaseServer: {} },
     'node:fs/promises': { stat: async () => ({ size: stored.size }), readFile: async () => Buffer.from('deck') },
-    '@/lib/powerpoint-presentation': { convertPresentationToPdf: async (bytes, extension) => {
-      conversions++;
-      assert.equal(extension, 'ppt');
-      assert.equal(bytes.toString(), 'deck');
-      return Buffer.from('%PDF-test');
-    } },
+    '@/lib/powerpoint-presentation': {
+      convertPresentationToPdf: async (bytes, extension) => {
+        conversions++;
+        assert.equal(extension, 'ppt');
+        assert.equal(bytes.toString(), 'deck');
+        return Buffer.from('%PDF-test');
+      },
+      convertWordDocumentToPdf: async bytes => {
+        assert.equal(bytes.toString(), 'deck');
+        return Buffer.from('%PDF-doc');
+      },
+    },
   });
   const request = () => new Request('https://app/api/files/presentation?path=local/room/id&meetingId=room&name=untrusted.exe', { headers: { Authorization: 'Bearer joined' } });
   const response = await GET(request());
@@ -38,9 +45,17 @@ test('shared slide preview uses the stored file name and is available to other p
   assert.equal(conversions, 1);
   stored = null;
   assert.equal((await GET(request())).status, 404);
+  activePresentation = null;
+  stored = { name: 'shared.PPT', size: 4 };
+  assert.equal((await GET(request())).status, 403);
+  stored = { name: 'shared.DOC', size: 4 };
+  const document = await GET(request());
+  assert.equal(document.status, 200);
+  assert.equal(document.headers.get('content-type'), 'application/pdf');
+  assert.equal(await document.text(), '%PDF-doc');
 });
 
-test('real PPT and PPTX slide decks convert to PDF without changing the originals', async t => {
+test('real PPT, PPTX and DOC files convert to PDF without changing the originals', async t => {
   const binary = process.env.LIBREOFFICE_PATH || (process.platform === 'win32'
     ? 'C:/Program Files/LibreOffice/program/soffice.exe' : '/usr/bin/libreoffice');
   try { await fs.access(binary); } catch { t.skip('LibreOffice is not installed on this test host'); return; }
@@ -63,7 +78,7 @@ test('real PPT and PPTX slide decks convert to PDF without changing the original
       <draw:text-box><text:p>Shared meeting presentation</text:p></draw:text-box>
       </draw:frame></draw:page></office:presentation></office:body>
     </office:document>`);
-  const { convertPresentationToPdf } = load('lib/powerpoint-presentation.ts');
+  const { convertPresentationToPdf, convertWordDocumentToPdf } = load('lib/powerpoint-presentation.ts');
   for (const extension of ['ppt', 'pptx']) {
     await promisify(execFile)(binary, [
       `-env:UserInstallation=${pathToFileURL(path.join(directory, 'fixture-profile')).href}`,
@@ -76,4 +91,16 @@ test('real PPT and PPTX slide decks convert to PDF without changing the original
     assert.ok(pdf.length > 1000);
     assert.deepEqual(await fs.readFile(filename), bytes);
   }
+  const wordSource = path.join(directory, 'notes.rtf');
+  await fs.writeFile(wordSource, '{\\rtf1\\ansi Shared meeting notes}');
+  await promisify(execFile)(binary, [
+    `-env:UserInstallation=${pathToFileURL(path.join(directory, 'fixture-profile')).href}`,
+    '--headless', '--convert-to', 'doc:MS Word 97', '--outdir', directory, wordSource,
+  ], { timeout: 60000, windowsHide: true });
+  const wordFile = path.join(directory, 'notes.doc');
+  const wordBytes = await fs.readFile(wordFile);
+  const wordPdf = await convertWordDocumentToPdf(wordBytes);
+  assert.equal(wordPdf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(wordPdf.length > 1000);
+  assert.deepEqual(await fs.readFile(wordFile), wordBytes);
 });

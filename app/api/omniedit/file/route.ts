@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const file = await resolveOmniEditFile(payload.path, payload.meetingId);
     const opened = await openOmniEditFile(file);
 
-    const mime = PREVIEW_TYPES[file.extension] || 'application/octet-stream';
+    const mime = file.extension === 'doc' ? 'application/msword' : PREVIEW_TYPES[file.extension] || 'application/octet-stream';
 
     return new Response(opened.stream, {
       status: 200,
