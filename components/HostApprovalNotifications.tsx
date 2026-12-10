@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Check, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 type ApprovalRequest = {
   id: string;
@@ -65,19 +66,19 @@ export default function HostApprovalNotifications({ meetingId }: { meetingId: st
       <Bell className="h-5 w-5" />
       {requests.length > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-300 px-1 text-[10px] font-bold text-zinc-950">{requests.length}</span>}
     </button>
-    {open && <div className="absolute right-0 top-12 z-[1200] max-h-[min(70dvh,30rem)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-zinc-100 shadow-2xl">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Host approvals</h2><button type="button" onClick={() => setOpen(false)} aria-label="Close host approvals" className="rounded p-1 hover:bg-zinc-800"><X className="h-4 w-4" /></button></div>
+    {open && typeof document !== 'undefined' && createPortal(<section aria-label="Host approvals" className="fixed inset-x-3 top-24 z-[1200] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-2xl border border-zinc-700 bg-zinc-950 p-3 text-zinc-100 shadow-2xl sm:left-auto sm:right-6 sm:w-[22rem] sm:max-h-[min(70dvh,30rem)]">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Host approvals</h2><button type="button" onClick={() => setOpen(false)} aria-label="Close host approvals" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-800"><X className="h-5 w-5" /></button></div>
       {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
       {requests.length === 0 ? <p className="mt-3 text-xs text-zinc-400">No requests waiting.</p> : <ul className="mt-3 space-y-2">
         {requests.map(request => <li key={request.id} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-          <p className="text-xs leading-5"><strong className="break-words">{request.requesterName}</strong> wants to {descriptions[request.type]}.</p>
+          <p className="break-words text-sm leading-6 [overflow-wrap:anywhere]"><strong>{request.requesterName}</strong> wants to {descriptions[request.type]}.</p>
           {request.payload.name && <p className="mt-1 break-all text-[11px] text-zinc-400">{request.payload.name}</p>}
-          <div className="mt-3 flex gap-2">
-            <button type="button" disabled={!!busyId} onClick={() => void decide(request.id, 'approve')} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-sky-300 px-2 text-xs font-semibold text-zinc-950 hover:bg-sky-200 disabled:opacity-60"><Check className="h-3.5 w-3.5" /> Accept</button>
-            <button type="button" disabled={!!busyId} onClick={() => void decide(request.id, 'reject')} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-zinc-700 px-2 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-60"><X className="h-3.5 w-3.5" /> Reject</button>
+          <div className="mt-3 grid grid-cols-2 gap-3" aria-busy={busyId === request.id}>
+            <button type="button" disabled={!!busyId} onClick={() => void decide(request.id, 'approve')} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg bg-sky-300 px-3 text-sm font-semibold text-zinc-950 hover:bg-sky-200 disabled:opacity-60"><Check className="h-4 w-4 shrink-0" /> Accept</button>
+            <button type="button" disabled={!!busyId} onClick={() => void decide(request.id, 'reject')} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-rose-400/40 px-3 text-sm font-semibold text-rose-200 hover:bg-rose-500/10 disabled:opacity-60"><X className="h-4 w-4 shrink-0" /> Reject</button>
           </div>
         </li>)}
       </ul>}
-    </div>}
+    </section>, document.body)}
   </div>;
 }
