@@ -33,20 +33,35 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
   color: var(--palette-accent);
 }
 
-.mkt-page { background: linear-gradient(180deg, var(--palette-base), #fff 30%, #f5fbff 73%, #fff); }
+.mkt-page {
+  isolation: isolate;
+  background: linear-gradient(180deg, #e0f3ff, #f4faff 29%, #e8f4fd 73%, #f8fcff);
+}
+
+.mkt-page::before {
+  content: '';
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 39% 64% at 15% 64%, #a3d9ff91, transparent 72%),
+    radial-gradient(ellipse 43% 66% at 90% 50%, #b4e6ffad, transparent 74%);
+  animation: landing-blue-wash 24s ease-in-out infinite alternate;
+}
 
 .mkt-hero {
   background:
-    radial-gradient(ellipse at 96% 3%, #fff1da 0, transparent 31%),
-    radial-gradient(ellipse at 69% 14%, #d7f0ff 0, transparent 64%),
-    linear-gradient(170deg, #fff 12%, #eef8ff 67%, #f8fcff 100%);
+    radial-gradient(ellipse at 13% 39%, #f5fbff 0, transparent 55%),
+    radial-gradient(ellipse at 84% 7%, #8bd4fe 0, transparent 65%),
+    linear-gradient(168deg, #ebf8ff 8%, #d8edff 67%, #eef8ff 100%);
 }
 
 .mkt-aurora {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  mask-image: linear-gradient(#000 0 76%, transparent);
+  mask-image: linear-gradient(#000 0 83%, transparent);
 }
 
 .mkt-aurora::before,
@@ -57,24 +72,34 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 }
 
 .mkt-aurora::before {
-  inset: -112% -20% 52% -24%;
+  inset: -114% -20% 53% -24%;
   transform: rotate(-13deg) translateY(-1%);
-  background: linear-gradient(165deg, transparent 64%, #e5faff 78%, transparent 95%);
-  box-shadow: 0 16px 40px -8px #ffffffc9, 0 48px 55px -12px #29a9ec94, 0 78px 88px -30px #168be867;
-  filter: blur(7px);
-  animation: landing-wave 16s ease-in-out infinite alternate;
+  background: linear-gradient(165deg, transparent 58%, #d9f5ffcf 81%, #effbffb3 96%);
+  box-shadow: 0 15px 30px -8px #fff9, 0 47px 50px -13px #249deba8, 0 78px 85px -27px #147ee6a1;
+  filter: blur(9px);
+  animation: landing-wave 13s ease-in-out infinite alternate;
 }
 
 .mkt-aurora::after {
-  inset: 65% -24% -105% -14%;
-  transform: rotate(-14deg);
-  background: linear-gradient(168deg, #fff8efc9, #ffffff6b 32%, transparent 50%);
-  box-shadow: 0 -1px 0 #fff9, 0 -9px 25px #f5b53d33, 0 -25px 47px #e8573a26, 0 -45px 61px #29a9ec44;
-  filter: blur(12px);
+  inset: 77% -28% -111% -16%;
+  transform: rotate(-15deg) translate3d(3%, 0, 0);
+  background: linear-gradient(162deg, #f7fcffd9, #d5f1ff9e 31%, transparent 52%);
+  box-shadow: 0 -11px 24px #fff9, 0 -31px 42px #60bcff75, 0 -59px 62px #207de94d;
+  filter: blur(7px);
+  animation: landing-counter-wave 17s ease-in-out infinite alternate;
 }
 
 @keyframes landing-wave {
-  to { transform: rotate(-10deg) translate3d(2%, 6%, 0); }
+  45% { transform: rotate(-9deg) translate3d(3%, 9%, 0); }
+  to { transform: rotate(-15deg) translate3d(-3%, 16%, 0); }
+}
+
+@keyframes landing-counter-wave {
+  to { transform: rotate(-8deg) translate3d(-6%, -10%, 0); }
+}
+
+@keyframes landing-blue-wash {
+  to { transform: translate3d(7%, -6%, 0) scale(1.12); }
 }
 
 .mkt-hero-label { background: #ffffffb8; border-color: #cbdfee; color: var(--palette-accent); }
@@ -92,9 +117,27 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 .mkt-caption-language { color: #b8e7ff; }
 html[data-theme]:has(.mkt-page) .mkt-window [class*='bg-black'] :is(.text-white, .text-white\/75),
 html[data-theme]:has(.mkt-page) .mkt-window [class*='bg-black'].text-white { color: #fff; }
-.mkt-window { background: #fff; border-color: #c9dfef; border-radius: 1rem; box-shadow: var(--landing-shadow-raised); }
+.mkt-window { background: #fff; border-color: #b7d9ef; border-radius: 1rem; box-shadow: var(--landing-shadow-raised); animation: landing-preview-in .65s cubic-bezier(.22, .68, .32, 1) both; }
 .mkt-window:hover { border-color: #9cc7e5; box-shadow: var(--landing-shadow-raised); }
-.mkt-stats { background: #edf7fd; border-color: var(--palette-border); }
+.mkt-speaking::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #67caff;
+}
+
+.mkt-audio-level { display: flex; height: 10px; align-items: center; gap: 1px; color: #aee6ff; }
+.mkt-audio-level i { width: 2px; height: 100%; border-radius: 1px; background: currentColor; transform: scaleY(.45); animation: landing-audio-level .9s ease-in-out infinite alternate; }
+.mkt-audio-level i:nth-child(2) { animation-delay: -.34s; }
+.mkt-audio-level i:nth-child(3) { animation-delay: -.63s; }
+.mkt-audio-level i:nth-child(4) { animation-delay: -.2s; }
+
+@keyframes landing-preview-in { from { opacity: .55; transform: translateY(10px); } }
+@keyframes landing-audio-level { 55% { transform: scaleY(1); } to { transform: scaleY(.35); } }
+
+.mkt-stats { background: #dff1fd; border-color: var(--palette-border); }
 
 html[data-theme]:has(.mkt-page) :is(.button-primary, .mkt-btn--primary) {
   background: linear-gradient(112deg, #08518d, #106cb0);
@@ -126,7 +169,7 @@ html[data-theme]:has(.mkt-page) :is(.mkt-btn--light, .mkt-btn--navy, .button-sec
   color: var(--palette-accent);
 }
 
-.mkt-page :is(.feature-carousel, .mkt-cta) { background: linear-gradient(135deg, #e3f4ff, #fff 70%, #fff6e9); border-color: var(--palette-border); box-shadow: var(--landing-shadow); }
+.mkt-page :is(.feature-carousel, .mkt-cta) { background: linear-gradient(135deg, #d5edfe, #fafdff 65%, #e5f4ff); border-color: var(--palette-border); box-shadow: var(--landing-shadow); }
 .mkt-page .feature-carousel { margin-top: 1.25rem; }
 .mkt-page :is(.feature-demo, .mkt-faq, .mkt-comparison) { background: var(--palette-surface); border-color: var(--palette-border); box-shadow: var(--landing-shadow); }
 .mkt-page :is(.feature-controls, .billing-toggle button[aria-pressed='true'], .mkt-faq details[open]) { background: var(--palette-raised); }
@@ -144,7 +187,7 @@ html[data-theme]:has(.mkt-page) .plan-popular { background: var(--palette-accent
 .mkt-page .comparison-table tbody tr:hover > * { background-color: #f1f8fd; }
 .mkt-page .comparison-table tbody tr:hover > .comparison-highlight { background-color: #d6edff; }
 
-html[data-theme]:has(.mkt-page) .site-footer { background: #eef7fd; border-color: var(--palette-border); }
+html[data-theme]:has(.mkt-page) .site-footer { background: #e2f1fb; border-color: var(--palette-border); }
 html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-accent); }
 
 .mkt-page :is(.feature-arrows button, .feature-playback, .billing-toggle button, .mkt-faq summary):hover { color: var(--palette-accent); background-color: var(--palette-raised); }
@@ -157,5 +200,5 @@ html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-a
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mkt-aurora::before, .mkt-page .border-beam { animation: none; }
+  .mkt-page::before, .mkt-aurora::before, .mkt-aurora::after, .mkt-window, .mkt-audio-level i, .mkt-page .border-beam { animation: none; }
 }

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Link2,
   Mic,
+  MicOff,
   MonitorPlay,
   MessageCircle,
   PencilLine,
@@ -63,11 +64,11 @@ function MeetingWindow() {
             { name: 'Alex', person: 'person-1', muted: false },
             { name: 'Lucía', person: 'person-2', muted: true },
           ].map((tile) => (
-            <div key={tile.name} className="relative aspect-[4/3] overflow-hidden rounded-md bg-[var(--palette-base)]">
+            <div key={tile.name} className={`relative aspect-[4/3] overflow-hidden rounded-md bg-[var(--palette-base)]${tile.muted ? '' : ' mkt-speaking'}`}>
               <img src={`/images/people/${tile.person}.png`} alt="" aria-hidden="true" className="h-full w-full object-cover" />
               <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">{tile.name}</span>
               <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded bg-black/55 text-white">
-                <MicIcon muted={tile.muted} />
+                {tile.muted ? <MicOff aria-hidden="true" className="h-3 w-3 text-[var(--brand-gold)]" /> : <span className="mkt-audio-level" aria-hidden="true"><i /><i /><i /><i /></span>}
               </span>
             </div>
           ))}
@@ -96,16 +97,6 @@ function MeetingWindow() {
   );
 }
 
-function MicIcon({ muted }: { muted: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke={muted ? 'var(--brand-gold)' : 'currentColor'} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-      {muted && <path d="M3 3l18 18" />}
-    </svg>
-  );
-}
-
 export function LandingPage() {
   const { status } = useSession();
   const [joinOpen, setJoinOpen] = useState(false);
@@ -130,7 +121,7 @@ export function LandingPage() {
                 Connect. Converse.
                 <span className="mkt-headline-accent mt-1 block">Collaborate. Create.</span>
               </h1>
-              <p className="mt-5 max-w-lg text-base leading-7 text-[var(--palette-muted)] sm:text-lg">
+              <p className="mt-5 max-w-lg text-base leading-7 text-[var(--palette-text)] sm:text-lg">
                 Video meetings, recordings, and everything in between. Bring your people together with Melanam, right in your browser.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -143,7 +134,7 @@ export function LandingPage() {
                   Join a meeting
                 </button>
               </div>
-              <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--palette-muted)]">
+              <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--palette-text)]">
                 <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />{free.maxParticipants} people on Free</li>
                 <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />{free.maxMeetingMinutes / 60}-hour meetings</li>
                 <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-[var(--palette-accent)]" />No downloads</li>
