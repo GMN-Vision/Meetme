@@ -43,6 +43,17 @@ test('transcript timestamps support both recording offsets and live caption date
   assert.equal(formatTranscriptTimestamp(Date.UTC(2026, 10, 22, 9)), '2026-11-22T09:00:00.000Z');
 });
 
+test('basic summaries use saved speech and surface explicit decisions and speaker commitments', () => {
+  const { summarizeTranscript } = load('lib/transcript-summary.ts');
+  const notes = summarizeTranscript([
+    { timestamp: 10, speaker: 'Alex', text: 'We agreed to ship the design on Friday.' },
+    { timestamp: 20, speaker: 'Sam', text: 'I will send the updated mockups tomorrow.' },
+  ]);
+  assert.match(notes.summary, /ship the design on Friday/);
+  assert.deepEqual(notes.keyDecisions, ['Alex: We agreed to ship the design on Friday.']);
+  assert.deepEqual(notes.actionItems, [{ owner: 'Sam', item: 'I will send the updated mockups tomorrow.' }]);
+});
+
 test('transcript checkpoints deduplicate retries and freeze after host completion', async () => {
   const saved = { completedAt: null, lines: [] };
   const { checkpointTranscript } = load('lib/meeting-transcript.ts', {
@@ -96,7 +107,7 @@ test('refreshing the host page checkpoints pending lines and allows further spee
     'next-auth': { getServerSession: async () => ({ user: { email: 'host@example.com' } }) },
     '@/lib/auth-options': {}, '@/lib/db': async () => {},
     '@/models/Meeting': { findOne: async () => ({ hostEmail: 'host@example.com' }) },
-    '@/models/MeetingMember': {}, '@/models/MeetingTranscript': {},
+    '@/models/MeetingMember': {}, '@/models/MeetingTranscript': { findOne: () => ({ select: () => ({ lean: async () => null }) }) },
     '@/lib/meeting-transcript': { checkpointTranscript: async (_meeting, lines, complete = false) => writes.push({ lines, complete }) },
   });
   for (const [action, text] of [['checkpoint', 'Before refresh'], ['complete', 'After refresh']]) {
@@ -117,7 +128,6 @@ test('transcript library scopes shared access and does not return recipient emai
     'next-auth': { getServerSession: async () => ({ user: { email: 'participant@example.com' } }) },
     '@/lib/auth-options': { authOptions: {} },
     '@/lib/db': async () => {},
-    '@/lib/meeting-transcript': {},
     '@/models/Meeting': { find: () => ({ select: () => ({ lean: async () => [] }) }) },
     '@/models/MeetingMember': {},
     '@/models/MeetingTranscript': { find: value => {
@@ -145,6 +155,7 @@ test('transcript reader supports search and keeps participant sharing exclusive 
     meetingId: 'room', title: 'Design review', isHost, completedAt,
     updatedAt: new Date().toISOString(),
     lines: [{ speaker: 'Alex', text: 'Ship the prototype', timestamp: 1000 }, { speaker: 'Sam', text: 'Review on Friday', timestamp: 2000 }],
+    notes: isHost ? { summary: 'Review scheduled for Friday.', keyNotes: ['Bring the prototype.'] } : null,
   }] }));
   const { TranscriptLibrary } = load('components/meetings/TranscriptLibrary.tsx');
   let view;
@@ -156,9 +167,13 @@ test('transcript reader supports search and keeps participant sharing exclusive 
   act(() => search.props.onChange({ target: { value: 'Friday' } }));
   assert.equal(view.root.findAllByType('strong').filter(node => node.children.includes('Alex')).length, 0);
   assert.equal(view.root.findAllByType('strong').filter(node => node.children.includes('Sam')).length, 1);
+  assert.equal(view.root.findByType('mark').children[0], 'Friday');
+  act(() => view.root.findAllByType('button').find(button => button.children.includes('Meeting summary')).props.onClick());
+  assert.match(JSON.stringify(view.toJSON()), /Review scheduled for Friday/);
   act(() => view.unmount());
   isHost = false;
   completedAt = new Date().toISOString();
   await act(async () => { view = create(React.createElement(TranscriptLibrary)); });
   assert.equal(shareButton(), undefined);
+  assert.equal(view.root.findAllByType('button').some(button => button.children.includes('Meeting summary')), false);
 });

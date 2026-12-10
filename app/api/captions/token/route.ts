@@ -1,35 +1,30 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-options';
-import { requireFeatureAccess } from '@/lib/membership';
-import { verifyMeetingApprovalToken } from '@/lib/meeting-approval-access';
+import { authorizeCaptionPublisher, captionReply } from '@/lib/meeting-captions';
 
 export const runtime = 'nodejs';
-export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions);
-  const email = session?.user?.email;
-  if (!email) return NextResponse.json({ error: 'Sign in to start captions.' }, { status: 401 });
-  if ((session.user as any).role !== 'admin') {
-    const access = await requireFeatureAccess(email.toLowerCase(), 'captions');
-    if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
-  }
+
+export async function POST(request: Request) {
   try {
-    const { meetingId } = await request.json();
-    await verifyMeetingApprovalToken((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), String(meetingId || ''));
-  } catch {
-    return NextResponse.json({ error: 'Rejoin the meeting before starting captions.' }, { status: 403 });
-  }
-  const key = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY;
-  if (!key) return NextResponse.json({ error: 'Live transcription is not configured.' }, { status: 503 });
-  try {
-    const response = await fetch('https://streaming.assemblyai.com/v3/token?expires_in_seconds=60', {
-      headers: { Authorization: key }, cache: 'no-store', signal: AbortSignal.timeout(10000),
+    const { meetingId } = await request.json().catch(() => ({}));
+    if (typeof meetingId !== 'string' || !meetingId) return captionReply({ error: 'Meeting ID required.' }, 400);
+    const access = await authorizeCaptionPublisher(request, meetingId, true);
+    if (access.response) return access.response;
+
+    const key = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY;
+    if (!key) return captionReply({ error: 'Server transcription is unavailable. Try a browser with speech recognition.' }, 503);
+    const params = new URLSearchParams({ expires_in_seconds: '10' });
+    if (access.remainingMs !== null) {
+      const seconds = Math.floor(access.remainingMs / 1000) - 10;
+      if (seconds < 60) return captionReply({ error: 'Less than one minute remains for a new streaming connection.' }, 409);
+      params.set('max_session_duration_seconds', String(seconds));
+    }
+    const response = await fetch(`https://streaming.assemblyai.com/v3/token?${params}`, {
+      headers: { Authorization: key }, cache: 'no-store', signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) throw new Error('token request failed');
+    if (!response.ok) throw new Error('Token request failed');
     const { token } = await response.json();
-    if (typeof token !== 'string' || !token) throw new Error('missing token');
-    return NextResponse.json({ token, model: process.env.ASSEMBLYAI_SPEECH_MODEL || 'universal-3-6-pro' }, { headers: { 'Cache-Control': 'no-store' } });
+    if (typeof token !== 'string' || !token) throw new Error('Missing token');
+    return captionReply({ token, model: process.env.ASSEMBLYAI_SPEECH_MODEL || 'universal-3-6-pro' });
   } catch {
-    return NextResponse.json({ error: 'Live transcription is unavailable. Please try again.' }, { status: 502 });
+    return captionReply({ error: 'Could not connect to live transcription. Try again.' }, 502);
   }
 }

@@ -2,6 +2,7 @@ export type BillingCycle = 'monthly' | 'annual';
 export type PlanKey = 'free' | 'pro' | 'business' | 'enterprise';
 export type CreditPackKey = 'starter' | 'growth' | 'scale';
 export const FREE_FILE_LIMIT_MB = 250;
+export const FREE_SUBTITLE_MINUTES = 10;
 
 export type PlanFeatureKey =
   | 'rooms'
@@ -135,7 +136,7 @@ export const BILLING_PLANS: BillingPlan[] = [
     recording: { monthlyMinutes: 300, maxSessionMinutes: 180, storageGb: 5, retentionDays: 7 },
     features: {
       rooms: true,
-      captions: false,
+      captions: true,
       aiNotes: false,
       recording: true,
       files: true,
@@ -150,7 +151,7 @@ export const BILLING_PLANS: BillingPlan[] = [
       participants: '120 participants per meeting',
       seats: '1 workspace seat',
       credits: 'No paid credits included',
-      captions: 'Upgrade for captions',
+      captions: `${FREE_SUBTITLE_MINUTES} minutes of subtitles per meeting`,
       summaries: 'Not included',
       recordings: '5 hours/month / 3 hours per recording / 5 GB / 7-day retention',
       storage: '1 GB workspace storage',

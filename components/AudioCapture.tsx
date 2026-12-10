@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { isPlanUpgradeError } from '@/components/UpgradeCallout';
+import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
+import { startLiveCaptionStream } from '@/lib/live-caption-stream';
 
 interface AudioCaptureProps {
   meetingId: string;
@@ -10,8 +12,6 @@ interface AudioCaptureProps {
   className?: string;
   buttonClassName?: string;
   labelClassName?: string;
-  speakerName?: string;
-  speakerId?: string;
 }
 
 type SpeechRecognitionResult = {
@@ -77,13 +77,11 @@ export function AudioCapture({
   className,
   buttonClassName,
   labelClassName = 'hidden sm:inline',
-  speakerName,
-  speakerId,
 }: AudioCaptureProps) {
   const sessionRef = useRef<AbortController | null>(null);
-  const accessCheckedAt = useRef(0);
   const [state, setState] = useState<'off' | 'starting' | 'listening'>('off');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const stopListening = () => {
     sessionRef.current?.abort();
@@ -94,19 +92,12 @@ export function AudioCapture({
   useEffect(() => {
     setState('off');
     setError('');
-    accessCheckedAt.current = 0;
-    const controller = new AbortController();
-    // Safari can require recognition.start() to run directly in the click.
-    // Preflight while the control is visible. Every publish still checks access.
-    if (enabled) void fetch('/api/captions/publish', { cache: 'no-store', signal: controller.signal })
-      .then(response => { if (!controller.signal.aborted && response.ok) accessCheckedAt.current = Date.now(); })
-      .catch(() => {});
+    setNotice('');
     return () => {
-      controller.abort();
       sessionRef.current?.abort();
       sessionRef.current = null;
     };
-  }, [enabled, meetingId, speakerId]);
+  }, [enabled, meetingId]);
 
   const startListening = async () => {
     if (!enabled || sessionRef.current) return;
@@ -114,23 +105,33 @@ export function AudioCapture({
     sessionRef.current = session;
     setState('starting');
     setError('');
+    setNotice('');
     const failed = (cause: unknown) => {
       if (sessionRef.current !== session || session.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : 'Could not start subtitles. Try again.');
       stopListening();
     };
     try {
-      if (Date.now() - accessCheckedAt.current >= 60000) {
-        const access = await fetch('/api/captions/publish', { cache: 'no-store', signal: session.signal });
-        if (!access.ok) {
-          const body = await access.json().catch(() => ({}));
-          throw new Error(body.error || 'Could not check subtitle access. Try again.');
-        }
-        accessCheckedAt.current = Date.now();
-      }
+      const access = await fetch('/api/captions/publish', {
+        method: 'PUT', signal: session.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
+        body: JSON.stringify({ meetingId }),
+      });
+      const body = await access.json().catch(() => ({}));
+      if (!access.ok) throw new Error(body.error || 'Could not check subtitle access. Try again.');
       if (session.signal.aborted) return;
-      const speaker = normalizeSpeakerName(speakerName) || 'You';
-      await captureSpeech(meetingId, speaker, normalizeSpeakerId(speakerId || speaker) || 'local-user', session.signal,
+      if (Number.isFinite(body.remainingMs)) {
+        const end = performance.now() + body.remainingMs;
+        const update = () => {
+          const remaining = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+          setNotice(`Free subtitles ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} left`);
+        };
+        update();
+        const countdown = setInterval(update, 1000);
+        const timer = setTimeout(() => failed(new Error('Free subtitles have ended for this meeting. Upgrade to continue.')), body.remainingMs);
+        session.signal.addEventListener('abort', () => { clearTimeout(timer); clearInterval(countdown); }, { once: true });
+      }
+      await captureSpeech(meetingId, session.signal,
         () => { if (!session.signal.aborted) setState('listening'); }, failed);
     } catch (cause) { failed(cause); }
   };
@@ -169,7 +170,7 @@ export function AudioCapture({
 
       {state !== 'off' && (
         <div className={`${statusClassName} bg-zinc-700/90 text-zinc-300`}>
-          {isListening ? 'Listening…' : 'Starting subtitles…'}
+          {isListening ? notice || 'Listening…' : 'Starting subtitles…'}
         </div>
       )}
     </div>
@@ -177,7 +178,7 @@ export function AudioCapture({
 }
 
 async function captureSpeech(
-  meetingId: string, speaker: string, speakerId: string, signal: AbortSignal,
+  meetingId: string, signal: AbortSignal,
   listening: () => void, failed: (cause: unknown) => void,
 ) {
   let recognition: BrowserSpeechRecognition | null = null;
@@ -204,15 +205,17 @@ async function captureSpeech(
     stream?.getTracks().forEach(track => track.stop());
   }, { once: true });
 
-  async function upload(blob: Blob, durationSeconds: number) {
+  async function upload(blob: Blob, durationSeconds: number, capturedAt: number) {
     const form = new FormData();
     form.append('audio', blob, 'chunk.' + getAudioExtension(blob.type));
     form.append('meetingId', meetingId);
-    form.append('speakerName', speaker);
-    form.append('speakerId', speakerId);
     form.append('durationSeconds', String(durationSeconds));
+    form.append('capturedAt', String(capturedAt));
     const started = performance.now();
-    const response = await fetch('/api/transcribe-audio', { method: 'POST', body: form, signal: transport.signal });
+    const response = await fetch('/api/transcribe-audio', {
+      method: 'POST', body: form, signal: transport.signal,
+      headers: { Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
+    });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       throw new Error(body.error || 'Server transcription failed. Turn subtitles on to retry.');
@@ -229,6 +232,7 @@ async function captureSpeech(
       recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
       const current = recorder;
       const started = performance.now();
+      const capturedAt = Date.now();
       const chunks: Blob[] = [];
       current.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       current.onerror = () => failed(new Error('Microphone recording was interrupted. Turn subtitles on to retry.'));
@@ -244,7 +248,7 @@ async function captureSpeech(
             return;
           }
           uploadQueue = uploadQueue.then(async () => {
-            if (!transport.signal.aborted) await upload(blob, duration);
+            if (!transport.signal.aborted) await upload(blob, duration, capturedAt);
           }).catch(failed).finally(() => { queuedSegments--; });
         }
         if (signal.aborted) return;
@@ -285,10 +289,14 @@ async function captureSpeech(
     try {
       while (pending.length && !transport.signal.aborted) {
         const caption = pending.shift()!;
-        const response = await fetch('/api/captions/publish', {
-          method: 'POST', signal: transport.signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ meetingId, speaker, speakerId, ...caption }),
+        const send = () => fetch('/api/captions/publish', {
+          method: 'POST', signal: transport.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
+          body: JSON.stringify({ meetingId, ...caption }),
         });
+        let response = await send().catch(() => null);
+        if ((!response || response.status >= 500) && !transport.signal.aborted && caption.final) response = await send();
+        if (!response || response.status >= 500 && !caption.final) continue;
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(body.error || 'Subtitles could not be shared. Turn subtitles on to retry.');
@@ -298,8 +306,26 @@ async function captureSpeech(
     finally { sending = false; }
   }
 
+  let usingStream = false;
+  async function startServerCapture() {
+    if (signal.aborted || usingStream || usingRecorder) return;
+    usingStream = true;
+    clearTimeout(timer);
+    releaseRecognition();
+    try {
+      await startLiveCaptionStream(meetingId, signal, (text, final) => {
+        if (pending.length && !pending[pending.length - 1].final) pending.pop();
+        enqueue(text, final);
+        void publish();
+      }, () => { void startRecorder().catch(failed); });
+      if (!signal.aborted) listening();
+    } catch {
+      if (!signal.aborted) await startRecorder();
+    }
+  }
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { await startRecorder(); return; }
+  if (!SpeechRecognition) { await startServerCapture(); return; }
   try {
     recognition = new SpeechRecognition();
     recognition.continuous = true;
@@ -328,25 +354,21 @@ async function captureSpeech(
     };
     recognition.onerror = event => {
       if (signal.aborted || event.error === 'no-speech') return;
-      if (event.error === 'not-allowed' || event.error === 'audio-capture') {
-        failed(new Error('Check microphone access for this site and select an available microphone, then turn subtitles on again.'));
-        return;
-      }
-      void startRecorder().catch(failed);
+      void startServerCapture().catch(failed);
     };
     recognition.onend = () => {
       if (signal.aborted) return;
       finalized = 0;
       quickEnds = Date.now() - startedAt < 1000 ? quickEnds + 1 : 0;
-      if (quickEnds >= 2) { void startRecorder().catch(failed); return; }
+      if (quickEnds >= 2) { void startServerCapture().catch(failed); return; }
       timer = setTimeout(() => {
         startedAt = Date.now();
-        try { recognition?.start(); } catch { void startRecorder().catch(failed); }
+        try { recognition?.start(); } catch { void startServerCapture().catch(failed); }
       }, 250);
     };
-    timer = setTimeout(() => { void startRecorder().catch(failed); }, 12000);
+    timer = setTimeout(() => { void startServerCapture().catch(failed); }, 12000);
     recognition.start();
-  } catch { await startRecorder(); }
+  } catch { await startServerCapture(); }
 }
 
 function getSupportedAudioMimeType() {
@@ -374,20 +396,4 @@ function getAudioExtension(mimeType: string) {
   }
 
   return 'webm';
-}
-
-function normalizeSpeakerName(value?: string) {
-  return String(value || '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function normalizeSpeakerId(value?: string) {
-  const normalized = String(value || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9@._:-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-  return normalized || '';
 }

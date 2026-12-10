@@ -57,6 +57,8 @@ interface IMeeting extends Document {
   aiLanguage?: string;
   transcript?: ITranscript[];
   summary?: string;
+  summarySource?: 'transcript' | 'ai' | 'live' | 'deleted';
+  summaryGenerationStartedAt?: Date | null;
   keyNotes?: string[];
   keyDecisions?: string[];
   actionItems?: IActionItem[];
@@ -192,6 +194,8 @@ const MeetingSchema = new Schema<IMeeting>(
       type: String,
       default: '',
     },
+    summarySource: { type: String, enum: ['transcript', 'ai', 'live', 'deleted'] },
+    summaryGenerationStartedAt: Date,
     keyNotes: [String],
     keyDecisions: [String],
     actionItems: [

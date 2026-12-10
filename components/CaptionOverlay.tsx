@@ -217,6 +217,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
   const socketRef = useRef<WebSocket | null>(null);
   const successfulSocketUrlRef = useRef<string | null>(null);
   const lastHistoryTimestampRef = useRef(0);
+  const lastRoomTimestampRef = useRef(0);
   const handlers = useRef({ onCaption, onSummary });
   useEffect(() => { handlers.current = { onCaption, onSummary }; }, [onCaption, onSummary]);
 
@@ -479,7 +480,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       if (inFlight) return;
       inFlight = true;
       try {
-        const query = new URLSearchParams({ meetingId, after: String(lastHistoryTimestampRef.current) });
+        const query = new URLSearchParams({ meetingId, after: String(lastHistoryTimestampRef.current), roomAfter: String(lastRoomTimestampRef.current) });
         const response = await fetch(`/api/captions/history?${query}`, {
           cache: 'no-store', signal: controller.signal,
           headers: { Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
@@ -500,6 +501,11 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
           processIncomingCaptionMessage(item);
           if (Number.isFinite(item.receivedAt)) lastHistoryTimestampRef.current = Math.max(lastHistoryTimestampRef.current, item.receivedAt);
         }
+        for (const item of Array.isArray(data?.roomCaptions) ? data.roomCaptions : []) {
+          if (controller.signal.aborted) return;
+          processIncomingCaptionMessage(item);
+          if (Number.isFinite(item.receivedAt)) lastRoomTimestampRef.current = Math.max(lastRoomTimestampRef.current, item.receivedAt);
+        }
       } catch {
         // polling fallback is best-effort only
       } finally {
@@ -508,8 +514,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     };
 
     pollHistory();
-    // Backfill on each connection, including captions spoken while reconnecting.
-    const timer = connected ? undefined : setInterval(pollHistory, 1500);
+    const timer = setInterval(pollHistory, 1000);
 
     return () => {
       controller.abort();

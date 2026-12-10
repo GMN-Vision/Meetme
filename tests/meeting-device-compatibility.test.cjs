@@ -39,6 +39,7 @@ test('remote caption readers use room authorization and the server-side caption 
       if (token !== 'joined' || id !== 'review') throw Error();
     } },
     '@/lib/caption-backend': { captionBackendUrl: 'http://internal:4010' },
+    '@/lib/meeting-captions': { readRoomCaptions: async () => [] },
   });
   let reads = 0;
   t.mock.method(global, 'fetch', async (url, options) => {
@@ -52,6 +53,57 @@ test('remote caption readers use room authorization and the server-side caption 
   const response = await GET(request('joined'));
   assert.deepEqual((await response.json()).captions, [{ text: 'Hello' }]);
   assert.equal(reads, 1);
+});
+
+test('room captions remain readable when the optional caption backend is offline', async t => {
+  const saved = { type: 'caption', text: 'Saved in the room', final: true, receivedAt: 24 };
+  const { GET } = load('app/api/captions/history/route.ts', {
+    '@/lib/meeting-approval-access': { verifyMeetingApprovalToken: async () => {} },
+    '@/lib/caption-backend': { captionBackendUrl: 'http://internal:4010' },
+    '@/lib/meeting-captions': { readRoomCaptions: async (meetingId, after) => {
+      assert.equal(meetingId, 'review');
+      assert.equal(after, 20);
+      return [saved];
+    } },
+  });
+  t.mock.method(global, 'fetch', async () => { throw new Error('Backend offline'); });
+  const response = await GET(new Request('https://meeting.example/api/captions/history?meetingId=review&roomAfter=20'));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { captions: [], roomCaptions: [saved] });
+});
+
+test('a Free account keeps the same ten-minute subtitle deadline across tabs and the server enforces it', async t => {
+  let now = Date.UTC(2026, 10, 22, 9);
+  let email = 'speaker@example.test';
+  t.mock.method(Date, 'now', () => now);
+  const windows = new Map();
+  const { authorizeCaptionPublisher } = load('lib/meeting-captions.ts', {
+    'next-auth': { getServerSession: async () => ({ user: { email, name: 'Speaker' } }) },
+    '@/lib/auth-options': {},
+    '@/lib/membership': { requireFeatureAccess: async () => ({ ok: true, subscription: { plan: 'free' } }) },
+    '@/lib/meeting-approval-access': { verifyMeetingApprovalToken: async (token, meetingId) => ({
+      userEmail: token === 'outsider' ? 'other@example.test' : email,
+      participantKey: token,
+      meeting: { meetingId },
+    }) },
+    '@/models/MeetingSubtitleWindow': {
+      findOneAndUpdate: ({ _id }, { $setOnInsert }) => ({ lean: async () => {
+        if (!windows.has(_id)) windows.set(_id, $setOnInsert);
+        return windows.get(_id);
+      } }),
+      findById: id => ({ lean: async () => windows.get(id) }),
+    },
+  });
+  const request = token => new Request('https://meeting.example/api/captions/publish', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal((await authorizeCaptionPublisher(request('first-tab'), 'review', true)).remainingMs, 600000);
+  now += 10000;
+  assert.equal((await authorizeCaptionPublisher(request('second-tab'), 'review', true)).remainingMs, 590000);
+  assert.equal((await authorizeCaptionPublisher(request('outsider'), 'review')).response.status, 403);
+  now += 590000;
+  const expired = await authorizeCaptionPublisher(request('first-tab'), 'review');
+  assert.equal(expired.response.status, 402);
+  assert.equal((await expired.response.json()).code, 'SUBTITLE_LIMIT_REACHED');
+  assert.equal((await authorizeCaptionPublisher(request('first-tab'), 'next-meeting', true)).remainingMs, 600000);
 });
 
 test('whiteboard opens legacy scenes, keeps unsaved edits on failure, and retries close', async t => {

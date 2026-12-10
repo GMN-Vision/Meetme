@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-options';
-import { requireCredits, requireFeatureAccess } from '@/lib/membership';
+import { requireCredits } from '@/lib/membership';
+import { authorizeCaptionPublisher, storeCaption } from '@/lib/meeting-captions';
 
 const ASSEMBLYAI_API_KEY = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY || '';
 const ASSEMBLYAI_TRANSCRIBE_LANGUAGE = process.env.ASSEMBLYAI_TRANSCRIBE_LANGUAGE || process.env.AAI_TRANSCRIBE_LANGUAGE || '';
-import { captionBackendUrl } from '@/lib/caption-backend';
 
 type AssemblyAIUtterance = {
   text?: string;
@@ -52,7 +50,7 @@ async function transcribeAudio(audioUrl: string): Promise<AssemblyAITranscript> 
     },
     body: JSON.stringify({
       audio_url: audioUrl,
-      speech_models: ['universal-3-5-pro', 'universal-2'],
+      speech_models: ['universal-3-pro', 'universal-2'],
       ...(ASSEMBLYAI_TRANSCRIBE_LANGUAGE
         ? { language_detection: false, language_code: ASSEMBLYAI_TRANSCRIBE_LANGUAGE }
         : { language_detection: true }),
@@ -125,67 +123,30 @@ function extractCaptionSegments(
     : [];
 }
 
-async function postCaption(meetingId: string, text: string, speaker = 'You', speakerId?: string): Promise<void> {
-  const payload = {
-    text,
-    speaker,
-    speakerId,
-    final: true,
-    timestamp: Date.now(),
-  };
-
-  const response = await fetch(`${captionBackendUrl}/api/rooms/${encodeURIComponent(meetingId)}/captions`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(8000),
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Caption publish failed: ${response.status} ${body}`);
-  }
-}
-
 export async function POST(request: NextRequest) {
   if (!ASSEMBLYAI_API_KEY) {
-    return NextResponse.json({ error: 'AssemblyAI API key not configured' }, { status: 500 });
+    return NextResponse.json({ error: 'Server transcription is unavailable. Try a browser with speech recognition.' }, { status: 503 });
   }
 
   try {
-    const session = await getServerSession(authOptions);
-    const userEmail = String(session?.user?.email || '').toLowerCase();
-    if (!userEmail) {
-      return NextResponse.json({ error: 'Sign in and select a plan to use server captions' }, { status: 401 });
-    }
-
     const formData = await request.formData();
-    const audioFile = formData.get('audio') as File;
-    const meetingId = formData.get('meetingId') as string;
-    const speakerName = formData.get('speakerName') as string | null;
-    const speakerId = formData.get('speakerId') as string | null;
-    const durationSeconds = Math.max(1, Number(formData.get('durationSeconds') || 3));
+    const audioFile = formData.get('audio');
+    const meetingId = formData.get('meetingId');
+    const durationSeconds = Number(formData.get('durationSeconds') || 3);
 
-    if (!audioFile || !meetingId) {
-      return NextResponse.json({ error: 'Missing audio or meetingId' }, { status: 400 });
+    if (!audioFile || typeof audioFile === 'string' || typeof meetingId !== 'string' || !meetingId ||
+        !Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > 60 || audioFile.size > 5 * 1024 ** 2) {
+      return NextResponse.json({ error: 'Invalid meeting audio segment.' }, { status: 400 });
     }
+    const access = await authorizeCaptionPublisher(request, meetingId);
+    if (access.response) return access.response;
 
-    const buffer = Buffer.from(await audioFile.arrayBuffer());
-
-    if (buffer.length < 1000) {
+    if (audioFile.size < 1000) {
       return NextResponse.json({ silence: true });
     }
 
-    if ((session.user as any)?.role !== 'admin') {
-      const featureCheck = await requireFeatureAccess(userEmail, 'captions');
-      if (!featureCheck.ok) {
-        return NextResponse.json(
-          { error: featureCheck.error, code: featureCheck.code, membership: featureCheck.membership || null },
-          { status: featureCheck.status }
-        );
-      }
-
-      const creditCheck = await requireCredits(userEmail, Math.max(0.05, Math.round((durationSeconds / 60) * 100) / 100), 'live captions');
+    if (!access.isAdmin && !access.free) {
+      const creditCheck = await requireCredits(access.email, Math.max(0.05, Math.round((durationSeconds / 60) * 100) / 100), 'live captions');
       if (!creditCheck.ok) {
         return NextResponse.json(
           { error: creditCheck.error, code: creditCheck.code, membership: creditCheck.membership || null },
@@ -198,24 +159,27 @@ export async function POST(request: NextRequest) {
     const transcript = await transcribeAudio(audioUrl);
     const segments = extractCaptionSegments(
       transcript,
-      speakerName || undefined,
-      speakerId || undefined
+      access.speaker,
+      access.speakerId,
     );
 
     if (segments.length === 0) {
       return NextResponse.json({ silence: true });
     }
 
-    for (const segment of segments) {
-      await postCaption(meetingId, segment.text, segment.speaker, segment.speakerId);
+    const now = Date.now();
+    const capturedAt = Number(formData.get('capturedAt'));
+    const timestamp = Number.isSafeInteger(capturedAt) && Math.abs(now - capturedAt) < 5 * 60_000 ? capturedAt : now;
+    for (const [index, segment] of segments.entries()) {
+      await storeCaption(access.participant.meeting, { ...segment, final: true, timestamp: timestamp + index });
     }
 
     return NextResponse.json({ text: String(transcript.text || '').trim(), segments });
   } catch (error) {
     console.error('[transcribe-audio] error:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Transcription failed' },
-      { status: 500 }
+      { error: 'Could not transcribe this audio. Turn subtitles on to retry.' },
+      { status: 502 }
     );
   }
 }

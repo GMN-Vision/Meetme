@@ -10,6 +10,15 @@ export function transcriptLines(value: unknown) {
   })).filter(entry => entry.text && Number.isFinite(entry.timestamp));
 }
 
+export function mergeTranscriptLines(...batches: unknown[]) {
+  const unique = new Map<string, ReturnType<typeof transcriptLines>[number]>();
+  for (const line of batches.flatMap(transcriptLines)) {
+    const key = JSON.stringify([Math.round(line.timestamp), line.speakerId, line.text.toLowerCase()]);
+    if (!unique.has(key)) unique.set(key, line);
+  }
+  return [...unique.values()].sort((left, right) => left.timestamp - right.timestamp);
+}
+
 export async function checkpointTranscript(meeting: { meetingId: string; hostEmail: string; title: string }, entries: unknown, complete = false) {
   const lines = transcriptLines(entries);
   if (!lines.length) {

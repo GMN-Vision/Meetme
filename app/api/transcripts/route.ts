@@ -5,7 +5,8 @@ import dbConnect from '@/lib/db';
 import Meeting from '@/models/Meeting';
 import MeetingMember from '@/models/MeetingMember';
 import MeetingTranscript from '@/models/MeetingTranscript';
-import { checkpointTranscript } from '@/lib/meeting-transcript';
+import { checkpointTranscript, mergeTranscriptLines } from '@/lib/meeting-transcript';
+import { summarizeTranscript } from '@/lib/transcript-summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,13 +16,28 @@ export async function GET() {
   try {
     await dbConnect();
     const saved = await MeetingTranscript.find({ $or: [{ hostEmail: email }, { sharedWith: email, completedAt: { $ne: null } }] }).sort({ updatedAt: -1 }).lean();
-    const legacy = await Meeting.find({ hostEmail: email, 'transcript.0': { $exists: true }, meetingId: { $nin: saved.map((item: any) => item.meetingId) } }).select('meetingId title hostEmail transcript endedAt updatedAt').lean();
-    const transcripts = [...saved, ...legacy.map((item: any) => ({ ...item, lines: item.transcript, completedAt: item.endedAt, sharedWith: [] }))];
-    return NextResponse.json({ transcripts: transcripts.map((item: any) => ({
-      meetingId: item.meetingId, title: item.title, lines: item.lines,
-      completedAt: item.completedAt, updatedAt: item.updatedAt, sharedAt: item.sharedAt,
-      isHost: item.hostEmail.toLowerCase() === email,
-    })) }, { headers: { 'Cache-Control': 'no-store' } });
+    const hostedIds = saved.filter(item => item.hostEmail.toLowerCase() === email).map(item => item.meetingId);
+    const [legacy, hosted] = await Promise.all([
+      Meeting.find({ hostEmail: email, 'transcript.0': { $exists: true }, meetingId: { $nin: hostedIds } }).select('meetingId title hostEmail transcript endedAt activeSessionEndsAt updatedAt summary summarySource keyNotes keyDecisions actionItems').lean(),
+      hostedIds.length ? Meeting.find({ hostEmail: email, meetingId: { $in: hostedIds } }).select('meetingId title transcript endedAt activeSessionEndsAt summary summarySource keyNotes keyDecisions actionItems').lean() : [],
+    ]);
+    const meetings = new Map([...hosted, ...legacy].map(item => [item.meetingId, item]));
+    const transcripts = [...saved, ...legacy.map(item => ({ ...item, lines: item.transcript, completedAt: item.endedAt, sharedAt: undefined }))]
+      .sort((a, b) => Number(new Date(b.updatedAt)) - Number(new Date(a.updatedAt)));
+    return NextResponse.json({ transcripts: transcripts.map(item => {
+      const isHost = item.hostEmail.toLowerCase() === email;
+      const meeting = isHost ? meetings.get(item.meetingId) : undefined;
+      const completedAt = item.completedAt || meetingCompletionTime(meeting);
+      const lines = mergeTranscriptLines(item.lines, meeting?.transcript);
+      const notes = meeting?.summary && (meeting.summarySource !== 'live' || !completedAt) ? {
+        summary: meeting.summary, summarySource: meeting.summarySource, keyNotes: meeting.keyNotes,
+        keyDecisions: meeting.keyDecisions, actionItems: meeting.actionItems,
+      } : isHost && completedAt && meeting?.summarySource !== 'deleted' ? summarizeTranscript(lines) : null;
+      return {
+        meetingId: item.meetingId, title: meeting?.title || item.title, lines,
+        completedAt, updatedAt: item.updatedAt, sharedAt: item.sharedAt, isHost, notes,
+      };
+    }) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json({ error: 'Could not load transcripts. Please try again.' }, { status: 500 });
   }
@@ -42,10 +58,13 @@ export async function POST(request: Request) {
     }
     if (action === 'complete') {
       await checkpointTranscript(meeting, [...(meeting.transcript || []), ...(Array.isArray(lines) ? lines : [])], true);
+      const saved = await MeetingTranscript.findOne({ meetingId }).select('lines').lean();
+      const notes = saved?.lines.length ? summarizeTranscript(saved.lines) : null;
+      if (notes) await Meeting.updateOne({ meetingId, summarySource: { $ne: 'deleted' }, $or: [{ summary: '' }, { summary: null }, { summarySource: 'live' }] }, { $set: notes });
       return NextResponse.json({ success: true });
     }
     let transcript = await MeetingTranscript.findOne({ meetingId });
-    if (!transcript && meeting.transcript?.length && meeting.endedAt) {
+    if (!transcript?.completedAt && meetingCompletionTime(meeting)) {
       await checkpointTranscript(meeting, meeting.transcript, true);
       transcript = await MeetingTranscript.findOne({ meetingId });
     }
@@ -57,4 +76,10 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Could not save the transcript. Please try again.' }, { status: 500 });
   }
+}
+
+function meetingCompletionTime(meeting?: { endedAt?: Date | null; activeSessionEndsAt?: Date | null }) {
+  if (meeting?.endedAt) return meeting.endedAt;
+  const cutoff = meeting?.activeSessionEndsAt;
+  return cutoff && new Date(cutoff).getTime() <= Date.now() ? cutoff : undefined;
 }

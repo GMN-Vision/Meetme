@@ -57,7 +57,7 @@ test('guide knows current room controls offline and sends relevant app context f
  ] }) });
  assert.equal((await followUp.json()).answer, 'Open Shared files in the room.');
  assert.match(sent.system_instruction.parts[0].text, /Host approvals/);
- assert.match(sent.system_instruction.parts[0].text, /Video playlist and Shared files/);
+ assert.match(sent.system_instruction.parts[0].text, /Video playlist and Share File/);
  assert.equal(sent.contents.length, 3);
  global.fetch.mock.mockImplementation(async () => { throw new Error('provider offline'); });
  const offlineFollowUp = await route.POST({ json: async () => ({ page: '/room/example', messages: [

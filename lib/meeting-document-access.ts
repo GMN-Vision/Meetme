@@ -75,7 +75,7 @@ export async function assertActiveMeetingParticipant(
     throw new Error('This meeting is no longer active.');
   }
 
-  return { meetingId, participantKey };
+  return { meetingId, participantKey, userEmail: participant.userEmail, meeting };
 }
 
 export async function verifyActiveMeetingDocumentToken(

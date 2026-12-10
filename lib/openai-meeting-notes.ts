@@ -41,6 +41,7 @@ async function generateWithOpenAI(transcript: string): Promise<OpenAIMeetingNote
 
   const response = await fetch(OPENAI_RESPONSES_URL, {
     method: 'POST',
+    signal: AbortSignal.timeout(20_000),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

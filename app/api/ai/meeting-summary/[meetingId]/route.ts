@@ -41,6 +41,7 @@ export async function DELETE(
     }
 
     meeting.summary = '';
+    meeting.summarySource = 'deleted';
     meeting.keyNotes = [];
     meeting.keyDecisions = [];
     meeting.actionItems = [];

@@ -5,8 +5,9 @@ import Task from '@/models/Task';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { generateOpenAIMeetingNotes } from '@/lib/openai-meeting-notes';
-import { requireCredits, requireFeatureAccess } from '@/lib/membership';
-import { checkpointTranscript } from '@/lib/meeting-transcript';
+import { getCreditBalance, requireCredits, requireFeatureAccess } from '@/lib/membership';
+import { checkpointTranscript, mergeTranscriptLines } from '@/lib/meeting-transcript';
+import MeetingTranscript from '@/models/MeetingTranscript';
 
 type TranscriptInput = {
   text?: unknown;
@@ -45,6 +46,7 @@ const SPEAKER_COLORS = [
 ];
 
 export async function POST(request: Request) {
+  let summaryLock: { meetingId: string; startedAt: Date } | undefined;
   try {
     const body = await request.json();
     const meetingId = String(body?.meetingId || '').trim();
@@ -72,10 +74,11 @@ export async function POST(request: Request) {
 
     const transcript = normalizeTranscript(body?.transcript);
     const speakerLabels = normalizeSpeakerLabels(body?.speakerLabels, transcript);
-    let actionItems = normalizeActionItems(body?.actionItems || body?.actions);
-    let keyNotes = normalizeStringArray(body?.keyNotes || body?.key_notes);
-    let keyDecisions = normalizeStringArray(body?.keyDecisions || body?.key_decisions);
-    let summary = String(body?.summary || body?.text || '').trim();
+    const actionItems = normalizeActionItems(body?.actionItems || body?.actions);
+    const keyNotes = normalizeStringArray(body?.keyNotes || body?.key_notes);
+    const keyDecisions = normalizeStringArray(body?.keyDecisions || body?.key_decisions);
+    const summary = String(body?.summary || body?.text || '').trim();
+    const generateSummary = body?.generateSummary === true;
 
     if (transcript.length > 0) {
       await checkpointTranscript(meeting, transcript);
@@ -86,13 +89,13 @@ export async function POST(request: Request) {
       meeting.speakerLabels = mergeSpeakerLabels(meeting.speakerLabels || [], speakerLabels);
     }
 
-    if (body?.generateSummary === true && Array.isArray(meeting.transcript) && meeting.transcript.length > 0) {
+    if (generateSummary) {
       // Save the transcript before checking access to the optional AI summary.
       if (meeting.isModified('transcript') || meeting.isModified('speakerLabels')) {
         await meeting.save();
       }
 
-      try {
+      if (meeting.summarySource !== 'ai' || !meeting.summary) {
         const chargeEmail = String(isInternal ? meeting.hostEmail : session?.user?.email || '').toLowerCase();
         const isAdmin = Boolean((session?.user as any)?.role === 'admin');
 
@@ -105,6 +108,31 @@ export async function POST(request: Request) {
             );
           }
 
+          const balance = getCreditBalance(featureCheck.subscription);
+          if (balance !== null && balance < 5) return NextResponse.json({ error: 'This AI summary requires 5 credits.', code: 'CREDITS_REQUIRED' }, { status: 402 });
+        }
+
+        const saved = await MeetingTranscript.findOne({ meetingId }).select('lines').lean();
+        const fullTranscript = mergeTranscriptLines(saved?.lines, meeting.transcript);
+        if (!fullTranscript.length) return NextResponse.json({ error: 'There is no transcript to summarize.' }, { status: 422 });
+
+        const startedAt = new Date();
+        const claim = await Meeting.updateOne({ meetingId, summarySource: { $ne: 'ai' }, $or: [
+          { summaryGenerationStartedAt: null },
+          { summaryGenerationStartedAt: { $lt: new Date(startedAt.getTime() - 2 * 60_000) } },
+        ] }, { $set: { summaryGenerationStartedAt: startedAt } });
+        if (!claim.matchedCount) return NextResponse.json({ error: 'A summary is already being prepared. Check back shortly.' }, { status: 409 });
+        summaryLock = { meetingId, startedAt };
+
+        let notes;
+        try {
+          notes = await generateOpenAIMeetingNotes(fullTranscript);
+          if (!notes?.summary) throw new Error('The summary provider returned an empty result.');
+        } catch (error) {
+          console.warn('[AI save] Summary generation failed:', error instanceof Error ? error.message : error);
+          return NextResponse.json({ error: 'AI summarization is unavailable. Your transcript is saved. Try again later.' }, { status: 503 });
+        }
+        if (!isAdmin) {
           const creditCheck = await requireCredits(chargeEmail, 5, 'AI meeting summary');
           if (!creditCheck.ok) {
             return NextResponse.json(
@@ -113,43 +141,37 @@ export async function POST(request: Request) {
             );
           }
         }
-
-        const openAiNotes = await generateOpenAIMeetingNotes(meeting.transcript);
-        if (openAiNotes?.summary) {
-          summary = openAiNotes.summary;
-          keyNotes = openAiNotes.keyNotes;
-          keyDecisions = openAiNotes.keyDecisions;
-          actionItems = openAiNotes.actionItems;
+        meeting.summary = notes.summary;
+        meeting.summarySource = 'ai';
+        meeting.keyNotes = notes.keyNotes;
+        meeting.keyDecisions = notes.keyDecisions;
+        meeting.actionItems = notes.actionItems;
+        await meeting.save();
+        await createMissingTasks(meetingId, notes.actionItems).catch(error => console.warn('[AI save] Could not save action items as tasks', error));
+      }
+    } else {
+      const canSaveLiveNotes = !meeting.summarySource || meeting.summarySource === 'live';
+      if (canSaveLiveNotes) {
+        if (summary) {
+          meeting.summary = summary;
+          meeting.summarySource = 'live';
         }
-      } catch (error: any) {
-        console.warn('[AI save] OpenAI meeting summary failed:', error?.message || error);
+        if (keyNotes.length > 0) meeting.keyNotes = keyNotes;
+        if (keyDecisions.length > 0) meeting.keyDecisions = keyDecisions;
+        if (actionItems.length > 0) meeting.actionItems = actionItems;
+      }
+      await meeting.save();
+      if (canSaveLiveNotes && actionItems.length > 0) {
+        await createMissingTasks(meetingId, actionItems).catch(error => console.warn('[AI save] Could not save action items as tasks', error));
       }
     }
-
-    if (summary) {
-      meeting.summary = summary;
-    }
-
-    if (keyNotes.length > 0) {
-      meeting.keyNotes = keyNotes;
-    }
-
-    if (keyDecisions.length > 0) {
-      meeting.keyDecisions = keyDecisions;
-    }
-
-    if (actionItems.length > 0) {
-      meeting.actionItems = actionItems;
-      await createMissingTasks(meetingId, actionItems);
-    }
-
-    await meeting.save();
 
     return NextResponse.json({
       success: true,
       meeting: {
         meetingId,
         summary: meeting.summary || '',
+        summarySource: meeting.summarySource,
         keyNotes: meeting.keyNotes || [],
         keyDecisions: meeting.keyDecisions || [],
         actionItems: meeting.actionItems || [],
@@ -163,6 +185,10 @@ export async function POST(request: Request) {
       { error: error.message || 'Failed to save AI results' },
       { status: 500 }
     );
+  } finally {
+    if (summaryLock) await Meeting.updateOne({ meetingId: summaryLock.meetingId, summaryGenerationStartedAt: summaryLock.startedAt }, {
+      $unset: { summaryGenerationStartedAt: 1 },
+    }).catch(error => console.warn('[AI save] Could not release summary lock', error));
   }
 }
 

@@ -44,7 +44,7 @@ export default function DocumentationPage() {
           'Whiteboard in the top navigation opens the shared Excalidraw board.',
           'Jitsi native whiteboards and shared documents appear in the meeting menu when their server services are configured.',
           'Files opens the file sharing panel; access may require an active plan.',
-          'Subtitles in the top navigation turn live captions on or off and may require a Pro plan.'
+          'Use Subtitles in the room navigation to transcribe your microphone. Free accounts get 10 minutes from the first time they turn on subtitles in each meeting.'
         ]
       },
       {
@@ -63,7 +63,7 @@ export default function DocumentationPage() {
         items: [
           'Notes can include a summary, key points, decisions, action items, and transcript lines.',
           'Processing starts after the meeting and may take a few minutes.',
-          'Open Transcripts beside Recordings in Meetings to read or download the saved conversation. Transcribed speech saves automatically until the host leaves or ends the meeting. The host can then share the transcript with signed-in meeting participants.',
+          'Open Transcripts in Meetings to search, filter by speaker, or download the saved conversation. Final captions save automatically. After the host leaves or ends the meeting, they can open the meeting summary or share the transcript with signed-in participants.',
           'Review AI-generated notes for accuracy before sharing them.'
         ]
       },

@@ -238,6 +238,8 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
               }))
               .filter((entry: any) => entry.text.length > 0)
           : [];
+        checkpointedLineCountRef.current = transcriptEntriesRef.current.length;
+        partialTranscriptRef.current.clear();
 
         speakerLabelsRef.current = new Map(
           (Array.isArray(loadedMeeting?.speakerLabels) ? loadedMeeting.speakerLabels : [])
@@ -372,12 +374,6 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     if (!response.ok) throw new Error('Could not finish saving the transcript. Please try again.');
   }, [getTranscriptSnapshot, isMeetingHost, meetingId]);
 
-  const completeTranscriptRef = useRef(completeTranscript);
-  useEffect(() => { completeTranscriptRef.current = completeTranscript; }, [completeTranscript]);
-  useEffect(() => () => {
-    void completeTranscriptRef.current(true).catch(console.warn);
-  }, []);
-
   useEffect(() => {
     const onPageHide = () => { void completeTranscript(true, 'checkpoint').catch(console.warn); };
     window.addEventListener('pagehide', onPageHide);
@@ -388,14 +384,16 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     async (summaryPayload?: any, options?: { generateSummary?: boolean; signal?: AbortSignal }) => {
       if (!isMeetingHost) return null;
 
-      const transcript = getTranscriptSnapshot();
+      const lineCount = transcriptEntriesRef.current.length;
+      const transcript = transcriptEntriesRef.current.slice(checkpointedLineCountRef.current);
       const summary = summaryPayload || latestSummaryRef.current;
       const speakerLabels = Array.from(speakerLabelsRef.current.values());
 
       if (
         !summary?.text &&
         transcript.length === 0 &&
-        speakerLabels.length === 0
+        speakerLabels.length === 0 &&
+        !options?.generateSummary
       ) {
         return null;
       }
@@ -427,13 +425,14 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         }
 
         const body = await response.json();
-        checkpointedLineCountRef.current = Math.max(checkpointedLineCountRef.current, transcript.length);
+        checkpointedLineCountRef.current = Math.max(checkpointedLineCountRef.current, lineCount);
         const savedMeeting = body.meeting || null;
         if (savedMeeting) {
           setMeeting((current) => current ? { ...current, ...savedMeeting } : current);
           setAiResults((current: any) => ({
             ...(current || {}),
             ...savedMeeting,
+            transcript: getTranscriptSnapshot(),
           }));
         }
 
@@ -559,38 +558,9 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       router.push(fallbackRoute);
       return;
     }
-    try {
-      const { resolveMeetingAiHttpUrl } = await import('../../../lib/meeting-ai-client');
-      const baseUrl = resolveMeetingAiHttpUrl();
-      if (baseUrl) {
-        const response = await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(meetingId)}/flush`, {
-          method: 'POST',
-        });
-        const body = await response.json().catch(() => ({}));
-        const summary = body?.summary;
-        if (summary?.summary) {
-          const summaryPayload = {
-            text: summary.summary,
-            keyNotes: summary.keyNotes || [],
-            keyDecisions: summary.keyDecisions || [],
-            actions: summary.actionItems || summary.actions || [],
-            timestamp: summary.timestamp || Date.now(),
-            generateSummary: true,
-          };
-          latestSummaryRef.current = summaryPayload;
-        }
-      }
-    } catch (error) {
-      console.warn('[AI persist] summary flush failed', error);
-    } finally {
-      if (livePersistTimerRef.current) {
-        clearTimeout(livePersistTimerRef.current);
-        livePersistTimerRef.current = null;
-      }
-      await persistAIResults(undefined, { generateSummary: true });
-      router.push(fallbackRoute);
-    }
-  }, [completeTranscript, fallbackRoute, meetingId, persistAIResults, router]);
+    await persistAIResults(undefined, { generateSummary: true });
+    router.push(fallbackRoute);
+  }, [completeTranscript, fallbackRoute, persistAIResults, router]);
 
   // Open AI results panel when caption overlay dispatches event
   useEffect(() => {

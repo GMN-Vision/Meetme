@@ -44,7 +44,6 @@ export function Navbar() {
   const [whiteboardCloseRequestId, setWhiteboardCloseRequestId] = useState(0);
   const [isYouTubeModalOpen, setIsYouTubeModalOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
-  const [guestSpeakerName, setGuestSpeakerName] = useState('');
   const [membership, setMembership] = useState<Membership | null>(null);
   const [membershipResolved, setMembershipResolved] = useState(false);
   const [upgradePrompt, setUpgradePrompt] = useState<UpgradePrompt>(null);
@@ -69,32 +68,6 @@ export function Navbar() {
     setIsDropdownOpen(false);
     setIsYouTubeModalOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!roomMeetingId || status === 'authenticated') {
-      return;
-    }
-
-    let storedName = '';
-
-    try {
-      storedName = localStorage.getItem('username') || '';
-    } catch {
-      storedName = '';
-    }
-
-    if (!storedName.trim()) {
-      storedName = `Guest-${Math.floor(Math.random() * 1000)}`;
-
-      try {
-        localStorage.setItem('username', storedName);
-      } catch {
-        // Ignore storage failures; this name is still stable for the current render.
-      }
-    }
-
-    setGuestSpeakerName(storedName);
-  }, [roomMeetingId, status]);
 
   useEffect(() => {
     if (status !== 'authenticated') {
@@ -196,14 +169,6 @@ export function Navbar() {
   const userEmail = session?.user?.email || '';
   const userInitial = userEmail?.[0]?.toUpperCase() || 'U';
   const isLoggedIn = status === 'authenticated';
-  const accountName = String(session?.user?.name || '').trim();
-  const captionSpeakerName =
-    (accountName && !accountName.includes('@') ? accountName : '') ||
-    guestSpeakerName ||
-    (userEmail ? userEmail.split('@')[0] : 'Guest');
-  const captionSpeakerId = userEmail
-    ? `user:${userEmail}`
-    : `guest:${guestSpeakerName || 'guest'}`;
 
   const requestPaidFeature = (feature: string, minimumPlan: 'pro' | 'business') => {
     if (!isLoggedIn) {
@@ -228,7 +193,6 @@ export function Navbar() {
   };
 
   const currentPlanRank = membership?.active ? PLAN_RANK[membership.plan] : -1;
-  const canUseCaptions = isLoggedIn && (!membershipResolved || (session?.user as any)?.role === 'admin' || currentPlanRank >= PLAN_RANK.pro);
 
   const canUseLivestream = currentPlanRank >= PLAN_RANK.business;
 
@@ -313,22 +277,20 @@ export function Navbar() {
                   <Copy className="h-4 w-4" />
                   <span className="hidden lg:inline">Copy link</span>
                 </button>
-                {canUseCaptions ? (
+                {isLoggedIn ? (
                   <AudioCapture
                     meetingId={roomMeetingId}
                     className="relative flex flex-col gap-2"
                     buttonClassName={`${navActionButtonClass} border-zinc-800 bg-zinc-800/80 text-zinc-100 hover:-translate-y-0.5 hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-300 hover:shadow-xl`}
                     labelClassName="hidden lg:inline"
-                    speakerName={captionSpeakerName}
-                    speakerId={captionSpeakerId}
                   />
                 ) : (
                   <button
                     type="button"
                     onClick={() => requestPaidFeature('Subtitles', 'pro')}
                     className={`${navActionButtonClass} border-zinc-800 bg-zinc-800/80 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-300`}
-                    aria-label="Subtitles require Pro"
-                    title="Subtitles require Pro"
+                    aria-label="Sign in to turn on subtitles"
+                    title="Sign in to turn on subtitles"
                   >
                     <LockKeyhole className="h-4 w-4" />
                     <span className="hidden lg:inline">Subtitles</span>

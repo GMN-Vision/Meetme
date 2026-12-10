@@ -269,7 +269,7 @@ export default function PricingPage() {
         <header className="mb-14 text-center">
           <p className="section-kicker mb-4">Melanam pricing</p>
           <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">Simple, transparent pricing.</h1>
-          <p className="mx-auto mb-8 mt-5 max-w-2xl text-zinc-400">Start free. Record on every plan. Upgrade for longer meetings, live captions, and AI notes.</p>
+          <p className="mx-auto mb-8 mt-5 max-w-2xl text-zinc-400">Start free with recordings and 10 minutes of subtitles per meeting. Upgrade for longer meetings and AI notes.</p>
           <BillingToggle cycle={cycle} onChange={setCycle} /><CurrencySelector currency={currency} onChange={setCurrency} />
           {loadingMembership && <p role="status" className="mt-4 text-sm text-zinc-400">Loading your plan…</p>}
         </header>

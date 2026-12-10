@@ -49,8 +49,8 @@ export function MeetingWorkspace({ children }: { children: React.ReactNode }) {
       <header className="mb-7 flex items-start justify-between gap-3">
         <div>
           <p className="section-kicker mb-2 !text-[10px] sm:!text-xs">Your workspace</p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">{pathname.endsWith('/transcripts') ? 'Every word, together.' : pathname.endsWith('/recordings') ? 'Your moments, saved.' : pathname.endsWith('/notes') ? 'The conversation continues.' : 'Let’s meet.'}</h1>
-          <p className="mt-2 text-sm text-zinc-400">{pathname.endsWith('/transcripts') ? 'Read, download, and share your meeting conversations.' : pathname.endsWith('/recordings') ? 'Revisit your recordings and the moments that matter.' : pathname.endsWith('/notes') ? 'Pick up the ideas, decisions, and next steps.' : 'Good conversations start here.'}</p>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">{pathname.endsWith('/transcripts') ? 'Transcripts' : pathname.endsWith('/recordings') ? 'Your moments, saved.' : pathname.endsWith('/notes') ? 'Meeting notes' : 'Let’s meet.'}</h1>
+          <p className="mt-2 text-sm text-zinc-400">{pathname.endsWith('/transcripts') ? 'Read, search, or share meeting transcripts and open their summaries.' : pathname.endsWith('/recordings') ? 'Revisit your recordings and the moments that matter.' : pathname.endsWith('/notes') ? 'Review summaries, decisions, and action items.' : 'Good conversations start here.'}</p>
         </div>
         <Link href="/pricing" className="mt-1 shrink-0 rounded-full border border-zinc-800 px-3 py-2 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-white sm:px-4 sm:text-sm">Manage plan</Link>
       </header>

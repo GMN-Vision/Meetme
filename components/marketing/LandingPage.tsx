@@ -30,7 +30,7 @@ import { FeatureCarousel } from './FeatureCarousel';
 
 const FAQ = [
   { q: 'Do guests need an account?', a: 'No. Anyone with the meeting link can join from the browser. An account is only needed to host, keep recordings, and use the workspace.' },
-  { q: 'Which plans include captions and AI notes?', a: 'Captions, transcripts and AI summaries are included from Pro. The Free plan covers meetings, cloud recording, files and whiteboards.' },
+  { q: 'Which plans include captions and AI notes?', a: 'Free includes 10 minutes of subtitles per meeting, saved transcripts, and transcript highlights. AI-generated meeting summaries are available on paid plans.' },
   { q: 'How long can a meeting run?', a: 'Free meetings run up to 3 hours. Pro allows 24-hour rooms and Business allows 48 hours.' },
   { q: 'Where do recordings and transcripts live?', a: 'They are processed in the cloud and appear in the Recordings and Notes pages of your workspace, ready to watch, download or share with the meeting group.' },
   { q: 'Can I present a slide deck or a video?', a: 'Yes. Upload a presentation and present it inside the room with speaker notes beside the slides. Shared video playlists and YouTube livestreaming are also available.' },
@@ -179,7 +179,7 @@ export function LandingPage() {
         <FeatureCarousel />
 
         <section id="pricing" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
-          <SectionHeading eyebrow="Pricing" title="Free to start. Room to grow." description="Every plan includes meetings, recording and file sharing. Captions and AI notes arrive with Pro." />
+          <SectionHeading eyebrow="Pricing" title="Free to start. Room to grow." description="Every plan includes meetings, recording, file sharing, and subtitles. AI notes start with Pro." />
           <div className="mb-9 flex flex-wrap items-center justify-center gap-4">
             <BillingToggle cycle={cycle} onChange={setCycle} />
             <CurrencySelector currency={currency} onChange={setCurrency} />
