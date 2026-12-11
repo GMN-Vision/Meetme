@@ -26,6 +26,7 @@ export async function DELETE(req: Request) {
         if (file.ownerEmail !== email && !isAdmin && !await Meeting.exists({ meetingId: file.meetingId, hostEmail: email })) {
           return NextResponse.json({ error: 'Only the uploader or meeting host can delete this file' }, { status: 403 })
         }
+        if (body.partialOnly && file.ready) return NextResponse.json({ error: 'Upload is already complete' }, { status: 409 })
         await unlink(diskPath(path)).catch(error => { if (error.code !== 'ENOENT') throw error })
         await SharedFile.deleteOne({ _id: file._id })
         return NextResponse.json({ ok: true })

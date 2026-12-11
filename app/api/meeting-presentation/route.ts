@@ -81,14 +81,23 @@ export async function POST(request: Request) {
         if (!approved) return NextResponse.json({ error: 'Host approval is required to present this file.' }, { status: 403 });
       }
       presentation = { path: file.path, name: file.name, presenterKey: access.participantKey, page: 1, updatedAt: new Date() };
-    } else if (!isHost) {
+    } else if (!isHost && !body.expectedPath) {
       return NextResponse.json({ error: 'Only the host can stop the shared presentation.' }, { status: 403 });
     }
+    const stopping = body.path === null;
+    if (stopping && (typeof body.expectedPath !== 'string' || !body.expectedPath || typeof body.startedAt !== 'string' || !Number.isFinite(Date.parse(body.startedAt)))) {
+      return NextResponse.json({ error: 'Refresh the presentation before stopping it.' }, { status: 409 });
+    }
     const meeting = await Meeting.findOneAndUpdate(
-      { meetingId, endedAt: null },
+      { meetingId, endedAt: null, ...(stopping ? {
+        'sharedPresentation.path': body.expectedPath,
+        'sharedPresentation.updatedAt': new Date(body.startedAt),
+        ...(!isHost ? { 'sharedPresentation.presenterKey': access.participantKey } : {}),
+      } : {}) },
       { $set: { sharedPresentation: presentation } },
       { new: true },
     ).select('sharedPresentation').lean();
+    if (!meeting && stopping) return NextResponse.json({ error: 'The shared presentation changed or belongs to another presenter.' }, { status: 409 });
     if (!meeting) return NextResponse.json({ error: 'The meeting is unavailable.' }, { status: 404 });
     return NextResponse.json({ presentation: forParticipant(meeting.sharedPresentation, access.participantKey) }, {
       headers: { 'Cache-Control': 'no-store' },
@@ -103,13 +112,14 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const meetingId = typeof body.meetingId === 'string' ? body.meetingId : '';
     const page = Number(body.page);
-    if (!Number.isSafeInteger(page) || page < 1 || page > 1000) {
+    if (!Number.isSafeInteger(page) || page < 1 || page > 2147483647) {
       return NextResponse.json({ error: 'Invalid page number.' }, { status: 400 });
     }
     const access = await authorize(request, meetingId);
     await dbConnect();
     const meeting = await Meeting.findOneAndUpdate(
-      { meetingId, endedAt: null, 'sharedPresentation.presenterKey': access.participantKey, 'sharedPresentation.path': body.path },
+      { meetingId, endedAt: null, 'sharedPresentation.presenterKey': access.participantKey, 'sharedPresentation.path': body.path,
+        ...(body.startedAt ? { 'sharedPresentation.updatedAt': new Date(body.startedAt) } : {}) },
       { $set: { 'sharedPresentation.page': page } },
       { new: true },
     ).select('sharedPresentation').lean();

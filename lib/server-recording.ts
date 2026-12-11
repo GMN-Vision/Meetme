@@ -91,14 +91,19 @@ export async function syncRecording(recordingId: string, snapshot: any) {
     { new: true },
   );
 }
-export async function refreshRecording(recording: any) {
+export async function refreshRecording(recording: any, readOnly = false) {
   if (!recording || !ACTIVE_RECORDING_STATES.includes(recording.status)) return recording;
   const snapshot = await recordingWorker(`/recordings/${recording.recordingId}`);
+  if (readOnly && !['starting', 'recording', 'processing', 'ready', 'failed'].includes(snapshot.status)) {
+    throw new RecordingError('Recording worker status is temporarily unavailable.', 503);
+  }
   if (snapshot.status === 'missing' && Date.now() - new Date(recording.createdAt).getTime() > 120000) {
     // Cancel a request that never reached the worker; a delayed start cannot resurrect it.
     return syncRecording(recording.recordingId, await recordingWorker(`/recordings/${recording.recordingId}/stop`, 'POST'));
   }
-  return await syncRecording(recording.recordingId, snapshot) || recording;
+  if (readOnly && snapshot.status === recording.status &&
+      (!snapshot.startedAt || +new Date(recording.startedAt) === Date.parse(snapshot.startedAt))) return recording;
+  return await syncRecording(recording.recordingId, snapshot) || await Recording.findOne({ recordingId: recording.recordingId }) || recording;
 }
 export async function startServerRecording(meeting: any, email: string) {
   if (!isMeetingHost(meeting, email)) throw new RecordingError('Only the meeting host can record.', 403);

@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react';
 import { formatFileBytes } from '@/lib/file-upload-client';
+import { readApiResponse } from '@/lib/api-response';
 import Link from 'next/link';
 import { isPlanUpgradeError } from '@/components/UpgradeCallout';
 
@@ -10,8 +11,8 @@ export function useFileAllowance() {
   const refresh = useCallback(async () => {
     try {
       const response = await fetch('/api/files/limits', { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      const data = await readApiResponse(response, 'Unable to load upload allowance');
+      if (!Number.isFinite(data.availableFileBytes)) throw new Error('The upload allowance is incomplete.');
       setLimits(data); setError('');
     } catch (error: any) { setLimits(null); setError(error.message || 'Unable to load upload allowance'); }
   }, []);

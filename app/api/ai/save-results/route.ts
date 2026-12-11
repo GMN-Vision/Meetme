@@ -166,6 +166,7 @@ export async function POST(request: Request) {
       }
     }
 
+    if (body.acknowledgeOnly === true && !generateSummary) return NextResponse.json({ success: true });
     return NextResponse.json({
       success: true,
       meeting: {

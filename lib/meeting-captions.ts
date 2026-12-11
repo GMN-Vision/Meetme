@@ -86,8 +86,9 @@ export async function storeCaption(
 }
 
 export async function readRoomCaptions(meetingId: string, after: number) {
-  const room = await MeetingCaptions.findOne({ _id: meetingId, expiresAt: { $gt: new Date() } }).lean();
-  if (!room) return [];
   const cutoff = after || Date.now() - 15_000;
-  return room.items.filter(item => Number(item.receivedAt) > cutoff);
+  const room = await MeetingCaptions.findOne({
+    _id: meetingId, sequence: { $gt: cutoff }, expiresAt: { $gt: new Date() },
+  }, { items: { $filter: { input: '$items', as: 'item', cond: { $gt: ['$$item.receivedAt', cutoff] } } } }).lean();
+  return room?.items || [];
 }

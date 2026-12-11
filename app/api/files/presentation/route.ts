@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { verifyActiveMeetingDocumentToken } from '@/lib/meeting-document-access';
 import SharedFile from '@/models/SharedFile';
 import dbConnect from '@/lib/db';
-import { diskPath } from '@/lib/server-file-storage';
+import { diskPath, localDownload } from '@/lib/server-file-storage';
 import { supabaseServer } from '@/lib/supabaseServer';
 import {
   MEETING_FILES_BUCKET,
@@ -93,12 +93,16 @@ export async function GET(request: Request) {
       };
     }
     const extension = sharedFileExtension(name);
-    if (extension !== 'doc' && !isHost && meeting?.sharedPresentation?.path !== key) {
+    if (extension !== 'doc' && extension !== 'pdf' && !isHost && meeting?.sharedPresentation?.path !== key) {
       return NextResponse.json({ error: 'Only the host can prepare PowerPoint presentations.' }, { status: 403 });
     }
     const slides = ['ppt', 'pptx', 'pps', 'ppsx', 'odp'].includes(extension);
     if (!slides && extension !== 'doc' && extension !== 'pdf') {
       return NextResponse.json({ error: 'This file type does not support PDF previews.' }, { status: 415 });
+    }
+    if (extension === 'pdf' && key.startsWith('local/')) {
+      url.searchParams.set('preview', '1');
+      return await localDownload(key, new Request(url, { headers: request.headers }));
     }
     const bytes = await readBytes();
     if (!bytes) return NextResponse.json({ error: 'The shared file is unavailable or incomplete.' }, { status: 404 });

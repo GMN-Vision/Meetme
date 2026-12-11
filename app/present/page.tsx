@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Upload } from 'lucide-react';
+import { readApiResponse } from '@/lib/api-response';
 import { uploadSharedFile } from '@/lib/file-upload-client';
 import { getPresentationKind, sharedFileExtension } from '@/lib/shared-file-types';
 import {
@@ -104,7 +105,7 @@ export default function PresentPage() {
     let objectUrl = '';
     let fallbackStarted = false;
 
-    const openPdfFallback = async (token: string, cause: unknown) => {
+    const openPdfFallback = async (token: string) => {
       if (fallbackStarted || controller.signal.aborted) return;
       fallbackStarted = true;
       setLoading(true);
@@ -117,10 +118,8 @@ export default function PresentPage() {
             cache: 'no-store',
           },
         );
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body.error || (cause instanceof Error ? cause.message : 'The file could not be opened.'));
-        }
+        if (!response.ok) await readApiResponse(response, 'The shared file could not be opened');
+        if (!response.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('The preview service did not return a PDF.');
         const blob = await response.blob();
         if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
@@ -173,13 +172,7 @@ export default function PresentPage() {
               },
             );
 
-            const body = await response.json().catch(() => ({}));
-
-            if (!response.ok) {
-              throw new Error(
-                body.error || 'Could not prepare this document.',
-              );
-            }
+            const body = await readApiResponse(response, 'Could not prepare this document');
             setIsHost(Boolean(body.isHost));
 
             await loadOmniEditApi();
@@ -194,9 +187,9 @@ export default function PresentPage() {
 
             editor = new window.DocsAPI.DocEditor(
               'omniedit-editor',
-              isLegacyWord ? {
+              (isLegacyWord || kind === 'pdf' || kind === 'slides') ? {
                 ...body.config,
-                events: { ...body.config.events, onError: () => void openPdfFallback(documentAccessToken, undefined) },
+                events: { ...body.config.events, onError: () => void openPdfFallback(documentAccessToken) },
               } : body.config,
             );
 
@@ -207,8 +200,8 @@ export default function PresentPage() {
             return;
           } catch (officeError) {
             if (controller.signal.aborted) return;
-            if (kind !== 'slides' && !isLegacyWord) throw officeError;
-            await openPdfFallback(documentAccessToken, officeError);
+            if (kind !== 'slides' && kind !== 'pdf' && !isLegacyWord) throw officeError;
+            await openPdfFallback(documentAccessToken);
             return;
           }
         }

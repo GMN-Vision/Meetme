@@ -29,9 +29,8 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: error?.message || 'file not found' }, { status: 404 })
     }
 
-    const arrayBuffer = await data.arrayBuffer()
     const fileName = getFileNameFromPath(path)
-    return new Response(arrayBuffer, {
+    return new Response(data.stream(), {
       status: 200,
       headers: sharedFileResponseHeaders(fileName, req),
     })

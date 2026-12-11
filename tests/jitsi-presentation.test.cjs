@@ -38,6 +38,10 @@ test('uploaded videos use the joined room, native playback and safe URLs; listen
   act(() => listeners.get('videoConferenceJoined')());
   assert.equal(present('other'), false, 'other rooms cannot present');
   act(() => assert.equal(present('room'), true));
+  await act(async () => { view.update(React.createElement(Component, {
+    api, meetingId: 'room', isHost: true, onDocumentRequested: async path => { documents.push(path); },
+    onScreenRequested: () => screenRequests.push('requested'),
+  })); });
   const media = new URL(calls[0][1]);
   assert.equal(media.origin, browser.location.origin);
   assert.equal(media.searchParams.get('path'), 'local/room/a b&video');

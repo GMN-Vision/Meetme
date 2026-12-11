@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useRef, useState } from 'react'
+import { readApiResponse } from '@/lib/api-response'
 import { Download, Upload, Trash2, FileText, Music2, Video, Image as ImageIcon, Presentation, ExternalLink } from 'lucide-react'
 import FileAllowance, { useFileAllowance } from './FileAllowance'
 import { uploadSharedFile, formatFileBytes } from '@/lib/file-upload-client'
@@ -27,6 +28,7 @@ export default function FileShare({
   isHost = false,
   filesOpen = false,
   onUnreadChange,
+  api,
 }: {
   meetingId?: string
   scopeId?: string
@@ -39,6 +41,7 @@ export default function FileShare({
   showHeader?: boolean
   isHost?: boolean
   filesOpen?: boolean
+  api?: { executeCommand: (...args: string[]) => void; addEventListener: (event: string, cb: (event: any) => void) => void; removeListener?: (event: string, cb: (event: any) => void) => void }
   onUnreadChange?: (count: number) => void
 }) {
   const [snapshot, setSnapshot] = useState<FileSnapshot | null>(null)
@@ -78,7 +81,7 @@ export default function FileShare({
       setLoadingList(true)
       try {
         const res = await fetch(`/api/files/list?${query}`, { cache: 'no-store', signal: controller.signal })
-        const data = await res.json()
+        const data = await readApiResponse(res, 'Could not refresh shared files')
         if (!res.ok || !Array.isArray(data.files)) throw new Error('Invalid file list')
         if (stopped || request !== controller || controller.signal.aborted) return
 
@@ -96,6 +99,8 @@ export default function FileShare({
               if (!file.path.startsWith('local/') && !next.has(file.path)) visible.push(file)
             }
           }
+          if (previous?.legacyAvailable === legacyAvailable && previous.files.length === visible.length &&
+              previous.files.every((file, index) => file.path === visible[index].path && file.name === visible[index].name)) return previous
           return { files: visible, legacyAvailable }
         })
         setSyncNotice(typeof data.warning === 'string' ? data.warning : '')
@@ -128,6 +133,19 @@ export default function FileShare({
     }
   }, [resolvedScopeId, scopeType])
 
+  useEffect(() => {
+    const changed = (event: { eventData?: { text?: string } }) => {
+      if (event.eventData?.text === 'melanam:files-changed') void refreshFiles.current(true)
+    }
+    api?.addEventListener('endpointTextMessageReceived', changed)
+    return () => api?.removeListener?.('endpointTextMessageReceived', changed)
+  }, [api])
+
+  const notifyPeers = () => {
+    try { api?.executeCommand('sendEndpointTextMessage', '', 'melanam:files-changed') }
+    catch { /* File listing also reconciles on its regular poll. */ }
+  }
+
   useEffect(() => { if (filesOpen) void refreshFiles.current() }, [filesOpen])
   useEffect(() => () => uploadController.current?.abort(), [resolvedScopeId])
 
@@ -141,7 +159,7 @@ export default function FileShare({
     }
     if (!allowance.limits) {
       if (isPlanUpgradeError(allowance.error)) setUpgradeReason(allowance.error)
-      else setNotice('Wait for your upload allowance to load')
+      else setNotice(allowance.error || 'Wait for your upload allowance to load')
       return
     }
     if (fileToUpload.size > allowance.limits.availableFileBytes) {
@@ -168,6 +186,7 @@ export default function FileShare({
       await uploadSharedFile(fileToUpload, resolvedScopeId, setProgress, controller.signal, approvalId)
       setSelected(null)
       setUpgradeReason('')
+      notifyPeers()
       setNotice('File shared with everyone in this room')
       void refreshFiles.current(true)
     } catch (err) {
@@ -197,10 +216,8 @@ export default function FileShare({
         body: JSON.stringify({ path }),
         headers: { 'Content-Type': 'application/json' },
       })
-      if (!res.ok && res.status !== 404) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Could not delete the file. Try again.')
-      }
+      if (res.status !== 404) await readApiResponse(res, 'Could not delete the file')
+      notifyPeers()
       setSnapshot(previous => previous && { ...previous, files: previous.files.filter(file => file.path !== path) })
       setPreviewPath(previous => previous === path ? '' : previous)
       setNotice('File deleted')

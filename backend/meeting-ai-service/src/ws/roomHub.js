@@ -35,44 +35,12 @@ function leaveRoom(meetingId, socket) {
 function broadcast(meetingId, payload) {
   const room = rooms.get(meetingId);
 
-  if (!room) {
-    console.log(`[ws] ⚠️  BROADCAST FAILED: no active WebSocket room for ${meetingId} — frontend not connected yet`);
-    return;
-  }
-
+  if (!room) return;
   const message = JSON.stringify(payload);
-  const socketCount = room.size;
-  
-  try {
-    const logText = payload.type === 'caption' 
-      ? `caption: "${payload.text?.slice(0, 50) || ''}" from ${payload.speaker || 'unknown'}`
-      : `type=${payload.type || 'message'}`;
-    console.log(`[ws] 📤 BROADCAST TO ${socketCount} socket(s) | ${logText}`);
-  } catch {
-    // ignore logging errors
-  }
-
-  let sent = 0;
-  const states = { 0: 0, 1: 0, 2: 0, 3: 0 };
   for (const socket of room) {
-    states[socket.readyState] = (states[socket.readyState] || 0) + 1;
-    if (socket.readyState === WebSocket.OPEN) {
-      try {
-        socket.send(message);
-        sent++;
-      } catch (err) {
-        console.error(`[ws] ❌ Failed to send to socket: ${err.message}`);
-      }
-    }
-  }
-  try {
-    console.log(`[ws] socket states: OPEN=${states[1] || 0} CONNECTING=${states[0] || 0} CLOSING=${states[2] || 0} CLOSED=${states[3] || 0}`);
-  } catch {}
-  
-  if (sent > 0) {
-    console.log(`[ws] ✅ DELIVERED to ${sent}/${socketCount} sockets`);
-  } else {
-    console.log(`[ws] ⚠️  NO OPEN SOCKETS - ${socketCount} sockets in room but all closed`);
+    if (socket.readyState !== WebSocket.OPEN) continue;
+    try { socket.send(message); }
+    catch (error) { console.warn('[ws] Caption delivery failed:', error.message); }
   }
 }
 

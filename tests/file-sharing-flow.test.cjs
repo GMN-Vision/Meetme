@@ -106,15 +106,15 @@ test('multi-chunk upload becomes visible in another participant view and downloa
         assert.deepEqual((await listing()).files, [], 'participant cannot see a partial upload');
         assert.equal((await participantFetch(`/api/files/download?path=${encodeURIComponent(uploadPath)}`)).status, 404);
       }
-      if (chunkCount === 1 || chunkCount === 4) throw new TypeError('Lost response after commit');
+      if (chunkCount === 1 || chunkCount === Math.ceil(bytes.length / storage.uploadChunkBytes())) throw new TypeError('Lost response after commit');
     }
     return response;
   };
-  const bytes = randomBytes(storage.CHUNK_BYTES * 2 + 1031);
+  const bytes = randomBytes(storage.CHUNK_BYTES * 8 + 1031);
   const file = new Blob([bytes]); file.name = 'meeting notes + résumé.pdf';
   const progress = [];
   await load('lib/file-upload-client.ts').uploadSharedFile(file, 'shared-room', value => progress.push(value));
-  assert.equal(chunkCount, 5); assert.equal(progress.at(-1), 100);
+  assert.equal(chunkCount, Math.ceil(bytes.length / storage.uploadChunkBytes()), 'lost acknowledgements must not retransmit committed bytes'); assert.equal(progress.at(-1), 100);
   const files = (await listing()).files;
   assert.equal(files.length, 1); assert.equal(files[0].name, file.name); assert.equal(files[0].size, bytes.length);
   assert.deepEqual((await listing('different-room')).files, [], 'files are scoped to their meeting');

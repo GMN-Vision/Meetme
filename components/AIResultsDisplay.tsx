@@ -59,6 +59,9 @@ export function AIResultsDisplay({
   className = '',
 }: AIResultsDisplayProps) {
   const [showTranscript, setShowTranscript] = useState(false);
+  const [page, setPage] = useState<number | null>(null);
+  const lastPage = Math.max(0, Math.ceil(transcript.length / 50) - 1);
+  const visiblePage = Math.min(page ?? lastPage, lastPage);
   const polishedSummary = cleanText(summary);
   const summaryPoints = useMemo(() => splitSummary(polishedSummary), [polishedSummary]);
   const notes = useMemo(() => cleanList(keyNotes), [keyNotes]);
@@ -157,7 +160,12 @@ export function AIResultsDisplay({
           </div>
           {showTranscript ? (
             <div className="ai-brief__transcript-list">
-              {transcript.map((entry, index) => (
+              {lastPage > 0 && <div className="flex items-center justify-between gap-3">
+                <button disabled={visiblePage === 0} onClick={() => setPage(visiblePage - 1)}>Previous</button>
+                <span>Page {visiblePage + 1} of {lastPage + 1}</span>
+                <button disabled={visiblePage === lastPage} onClick={() => setPage(visiblePage + 1 === lastPage ? null : visiblePage + 1)}>Next</button>
+              </div>}
+              {transcript.slice(visiblePage * 50, (visiblePage + 1) * 50).map((entry, index) => (
                 <article key={`${entry.timestamp}-${entry.speakerId}-${index}`} className="ai-brief__transcript-entry">
                   <div>
                     <span className="ai-brief__speaker" style={{ backgroundColor: getSpeakerColor(entry.speakerId) }}>{entry.speaker || entry.speakerId || 'Speaker'}</span>

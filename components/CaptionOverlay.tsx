@@ -97,6 +97,13 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
   const successfulSocketUrlRef = useRef<string | null>(null);
   const lastHistoryTimestampRef = useRef(0);
   const lastRoomTimestampRef = useRef(0);
+  const pendingCaption = useRef<Caption | null>(null);
+  const renderFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (renderFrame.current !== null) cancelAnimationFrame(renderFrame.current);
+    renderFrame.current = null;
+    pendingCaption.current = null;
+  }, [meetingId]);
   const handlers = useRef({ onCaption, onSummary });
   useEffect(() => { handlers.current = { onCaption, onSummary }; }, [onCaption, onSummary]);
 
@@ -167,6 +174,7 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       console.log('[captions] 🗑️  Captions cleared');
       processedIdsRef.current.clear();
       lastHistoryTimestampRef.current = 0;
+      pendingCaption.current = null;
       setVisibleCaption(null);
       return;
     }
@@ -187,7 +195,6 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
     const eventId = JSON.stringify([speakerId, captionTimestamp, Boolean(payload.final), payload.text]);
 
     if (processedIdsRef.current.has(eventId)) {
-      console.log('[captions] ℹ️  Ignoring duplicate caption');
       return;
     }
 
@@ -208,7 +215,13 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       speakerId, text: String(payload.text).trim(), isFinal: Boolean(payload.final),
       timestamp: captionTimestamp, receivedAt: Date.now(),
     };
-    setVisibleCaption(current => updateCaption(current, incoming));
+    pendingCaption.current = updateCaption(pendingCaption.current, incoming);
+    const paint = () => {
+      renderFrame.current = null;
+      setVisibleCaption(pendingCaption.current);
+    };
+    if (typeof requestAnimationFrame !== 'function') paint();
+    else if (renderFrame.current === null) renderFrame.current = requestAnimationFrame(paint);
   };
 
   // WebSocket connection
@@ -373,12 +386,15 @@ export function CaptionOverlay({ meetingId, portalTarget, onCaption, onSummary }
       controller.abort();
       clearInterval(timer);
     };
-  }, [captionsEnabled, connected, meetingId]);
+  }, [captionsEnabled, meetingId]);
 
   useEffect(() => {
     if (!visibleCaption) return;
     const timer = setTimeout(() => {
-      setVisibleCaption(current => current === visibleCaption ? null : current);
+      if (pendingCaption.current === visibleCaption) {
+        pendingCaption.current = null;
+        setVisibleCaption(null);
+      }
     }, Math.max(0, visibleCaption.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [visibleCaption]);

@@ -1,3 +1,5 @@
+import { readApiResponse } from '@/lib/api-response';
+
 export type ApprovalType = 'video' | 'file' | 'present' | 'screen';
 
 const roomTokens = new Map<string, string>();
@@ -20,9 +22,9 @@ export async function requestMeetingApproval(meetingId: string, type: ApprovalTy
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ meetingId, type, requesterName, ...payload }),
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Could not request host approval.');
-  return String(result.requestId);
+  const result = await readApiResponse(response, 'Could not request host approval.');
+  if (typeof result.requestId !== 'string' || !result.requestId) throw new Error('The host approval request was not confirmed.');
+  return result.requestId;
 }
 
 export async function waitForMeetingApproval(meetingId: string, requestId: string, signal?: AbortSignal) {
@@ -37,8 +39,7 @@ export async function waitForMeetingApproval(meetingId: string, requestId: strin
       await new Promise(resolve => setTimeout(resolve, 2000));
       continue;
     }
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Approval status is unavailable.');
+    const result = await readApiResponse(response, 'Approval status is unavailable.');
     if (result.status === 'approved') return requestId;
     if (result.status === 'rejected') throw new Error('The host declined this request.');
     if (result.status === 'used') throw new Error('This approval was already used.');
@@ -53,6 +54,5 @@ export async function consumeClientApproval(meetingId: string, requestId: string
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getMeetingApprovalToken(meetingId)}` },
     body: JSON.stringify({ meetingId, action: 'consume', requestId, type, ...payload }),
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Host approval is required.');
+  await readApiResponse(response, 'Host approval is required.');
 }

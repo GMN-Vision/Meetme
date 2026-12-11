@@ -23,6 +23,11 @@ test('joined participants can present a validated document in the room and stop 
     '@/models/Meeting': {
       findOne: chain,
       findOneAndUpdate: (query, update) => {
+        if (query['sharedPresentation.updatedAt'] && (+new Date(sharedPresentation?.updatedAt) !== +query['sharedPresentation.updatedAt'] ||
+            sharedPresentation?.path !== query['sharedPresentation.path'] ||
+            (query['sharedPresentation.presenterKey'] && sharedPresentation?.presenterKey !== query['sharedPresentation.presenterKey']))) {
+          return { select: () => ({ lean: async () => null }) };
+        }
         if ('sharedPresentation.page' in update.$set) {
           if (sharedPresentation?.path !== query['sharedPresentation.path'] || sharedPresentation?.presenterKey !== query['sharedPresentation.presenterKey']) return { select: () => ({ lean: async () => null }) };
           sharedPresentation.page = update.$set['sharedPresentation.page'];
@@ -32,8 +37,8 @@ test('joined participants can present a validated document in the room and stop 
     },
   });
   const headers = { Authorization: 'Bearer valid' };
-  const post = path => route.POST(new Request('https://app.example/api/meeting-presentation', {
-    method: 'POST', headers, body: JSON.stringify({ meetingId: 'room', path }),
+  const post = (path, expected = {}) => route.POST(new Request('https://app.example/api/meeting-presentation', {
+    method: 'POST', headers, body: JSON.stringify({ meetingId: 'room', path, ...expected }),
   }));
   assert.equal((await post('files/Slides.pptx')).status, 200);
   const view = await route.GET(new Request('https://app.example/api/meeting-presentation?meetingId=room', { headers }));
@@ -66,7 +71,10 @@ test('joined participants can present a validated document in the room and stop 
   assert.equal((await post('files/Slides.pptx')).status, 403, 'participant cannot present slides even with approval');
   assert.equal((await post(null)).status, 403, 'only the host can stop presenting');
   email = 'host@example.com';
-  assert.equal((await post(null)).status, 200);
+  const expected = { expectedPath: sharedPresentation.path, startedAt: sharedPresentation.updatedAt };
+  assert.equal((await post(null, { ...expected, expectedPath: 'files/replaced.pdf' })).status, 409);
+  assert.ok(sharedPresentation);
+  assert.equal((await post(null, expected)).status, 200);
   assert.equal((await (await route.GET(new Request('https://app.example/api/meeting-presentation?meetingId=room', { headers }))).json()).presentation, null);
   assert.equal((await route.GET(new Request('https://app.example/api/meeting-presentation?meetingId=room'))).status, 400);
 });
@@ -86,4 +94,23 @@ test('shared JPG files resolve for presentation while the Office viewer still re
   const legacy = await resolveSharedPresentationFile('room/old-photo.jpeg', 'room');
   assert.equal(legacy.extension, 'jpeg');
   await assert.rejects(resolveOmniEditFile('local/room/123', 'room'), /not supported by the document viewer/);
+});
+
+test('meeting document credentials are available with only the application signing secret', async t => {
+  const names = ['OMNIEDIT_JWT_SECRET', 'ONLYOFFICE_JWT_SECRET', 'NEXTAUTH_SECRET'];
+  const previous = names.map(key => process.env[key]);
+  t.after(() => names.forEach((key, i) => {
+    if (previous[i] === undefined) delete process.env[key];
+    else process.env[key] = previous[i];
+  }));
+  for (const key of names) delete process.env[key];
+  process.env.NEXTAUTH_SECRET = 'fixture-only-meeting-document-signing-secret';
+  const { signMeetingDocumentAccessToken, verifyActiveMeetingDocumentToken } = load('lib/meeting-document-access.ts', {
+    '@/lib/db': async () => {},
+    '@/models/Meeting': { findOne: () => ({ lean: async () => ({ meetingId: 'room' }) }) },
+    '@/models/MeetingParticipant': { findOne: () => ({ lean: async () => ({ userEmail: 'viewer@example.test' }) }) },
+  });
+  const token = signMeetingDocumentAccessToken('room', 'viewer');
+  assert.equal((await verifyActiveMeetingDocumentToken(token, 'room')).participantKey, 'viewer');
+  await assert.rejects(verifyActiveMeetingDocumentToken(token, 'other'));
 });

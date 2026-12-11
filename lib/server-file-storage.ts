@@ -9,6 +9,12 @@ import { sharedFileResponseHeaders } from '@/lib/shared-file-types';
 import { FREE_FILE_LIMIT_MB } from '@/lib/billing-plans';
 
 export const CHUNK_BYTES = 4 * 1024 * 1024;
+export function uploadChunkBytes() {
+  const configured = Number(process.env.FILE_UPLOAD_CHUNK_BYTES);
+  return Number.isSafeInteger(configured) && configured >= 64 * 1024 && configured <= CHUNK_BYTES
+    ? configured : 1024 * 1024;
+}
+
 export const FILE_LIMITS = { free: FREE_FILE_LIMIT_MB * 1024 ** 2, pro: 1024 ** 3, business: 5 * 1024 ** 3, enterprise: 10 * 1024 ** 3 };
 export const storageRoot = () => path.resolve(process.env.FILE_STORAGE_PATH || path.join(process.cwd(), 'data', 'meeting-files'));
 
@@ -56,10 +62,10 @@ export async function cleanupExpiredUploads() {
 export async function localDownload(key: string, request?: Request) {
   await dbConnect();
   const file = await SharedFile.findOne({ path: key, ready: true }).lean();
-  if (!file) return new Response('File not found', { status: 404 });
+  if (!file) return Response.json({ error: 'File not found or incomplete' }, { status: 404 });
   const location = diskPath(key);
   const info = await stat(location).catch(() => null);
-  if (!info?.isFile() || info.size !== file.size) return new Response('File not found', { status: 404 });
+  if (!info?.isFile() || info.size !== file.size) return Response.json({ error: 'File not found or incomplete' }, { status: 404 });
   let start = 0, end = file.size - 1;
   const range = request?.headers.get('range');
   if (range) {

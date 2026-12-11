@@ -79,9 +79,10 @@ export async function getWorkspaceQuota(userEmail: string, allowAdmin = false): 
 }
 
 async function getFolderSizeBytes(folder: string) {
+  const signal = AbortSignal.timeout(10000);
   let total = 0;
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabaseServer.storage.from(MEETING_FILES_BUCKET).list(folder, { limit: 1000, offset });
+    const { data, error } = await supabaseServer.storage.from(MEETING_FILES_BUCKET).list(folder, { limit: 1000, offset }, { signal });
     if (error) throw new Error(`Unable to calculate workspace storage: ${error.message}`);
     total += (data || []).reduce((sum: number, file: any) => sum + (Number(file?.metadata?.size) || 0), 0);
     if (!data || data.length < 1000) return total;
@@ -93,11 +94,10 @@ export async function getWorkspaceStorageUsageBytes(quota: WorkspaceQuota) {
   const meetings = await Meeting.find({ hostEmail: { $in: quota.ownerEmails } }).select('meetingId').lean();
   const folders = meetings.map((meeting) => String(meeting.meetingId));
 
-  const sizes = await Promise.all(folders.map(getFolderSizeBytes));
-  const localFiles = await SharedFile.aggregate([
+  const [sizes, localFiles] = await Promise.all([Promise.all(folders.map(getFolderSizeBytes)), SharedFile.aggregate([
     { $match: { workspace: `${quota.scope}:${quota.scopeId}`, $or: [{ ready: true }, { expiresAt: { $gt: new Date() } }] } },
     { $group: { _id: null, bytes: { $sum: '$size' } } },
-  ]);
+  ])]);
   return sizes.reduce((total, size) => total + size, 0) + (localFiles[0]?.bytes || 0);
 }
 
@@ -129,8 +129,8 @@ export async function getWorkspaceUsage(userEmail: string, allowAdmin = false) {
   };
 }
 
-export async function assertStorageCapacity(userEmail: string, incomingBytes: number, allowAdmin = false) {
-  const quota = await getWorkspaceQuota(userEmail, allowAdmin);
+export async function assertStorageCapacity(userEmail: string, incomingBytes: number, allowAdmin = false, knownQuota?: WorkspaceQuota) {
+  const quota = knownQuota || await getWorkspaceQuota(userEmail, allowAdmin);
   if (!quota) {
     return { ok: false as const, error: 'Choose an active plan before uploading files.' };
   }

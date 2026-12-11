@@ -13,16 +13,23 @@ export async function GET(request: NextRequest) {
     const meetingId = request.nextUrl.searchParams.get('roomName');
     if (!meetingId) return NextResponse.json({ error: 'Room is required.' }, { status: 400 });
     await dbConnect();
-    const meeting = await Meeting.findOne({ meetingId });
+    const meeting = await Meeting.findOne({ meetingId }, 'hostEmail recordingEnabled endedAt');
     if (!meeting) return NextResponse.json({ error: 'Meeting not found.' }, { status: 404 });
     const isHost = isMeetingHost(meeting, email);
     const availability = getRecordingAvailability();
     let recording = await Recording.findOne({ meetingId }).sort({ createdAt: -1 });
     // Public meeting participants see a recording notice, never private output metadata.
-    if (isHost && recording && availability.available) recording = await refreshRecording(recording);
+    let workerConfirmed = true;
+    if (isHost && recording && availability.available) {
+      try { recording = await refreshRecording(recording, true); }
+      catch (error) {
+        workerConfirmed = false;
+        console.warn('[recording/status] Returning the last saved status', error instanceof Error ? error.message : error);
+      }
+    }
     const active = recording && ['starting', 'recording', 'processing'].includes(recording.status);
     return NextResponse.json({
-      isHost, canRecord: isHost && meeting.recordingEnabled !== false && !meeting.endedAt && availability.available,
+      workerConfirmed, isHost, canRecord: isHost && meeting.recordingEnabled !== false && !meeting.endedAt && availability.available,
       canStop: isHost && Boolean(active),
       unavailableReason: isHost && !availability.available ? availability.message : null,
       recording: isHost ? recordingSummary(recording, email) : (active ? { status: recording.status, startedAt: recording.startedAt } : null),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   JITSI_PLAYLIST_PLAY_EVENT,
   JITSI_PLAYLIST_STOP_EVENT,
@@ -46,7 +46,12 @@ export default function JitsiPresentationControls({
   onDocumentRequested,
   onScreenRequested,
 }: Props) {
+  const callbacks = useRef({ onDocumentRequested, onPlaylistRequested, onRecordingRequested, onHangupRequested, onScreenRequested, onPresentationError, isHost });
   useEffect(() => {
+    callbacks.current = { onDocumentRequested, onPlaylistRequested, onRecordingRequested, onHangupRequested, onScreenRequested, onPresentationError, isHost };
+  }, [onDocumentRequested, onPlaylistRequested, onRecordingRequested, onHangupRequested, onScreenRequested, onPresentationError, isHost]);
+  useEffect(() => {
+    let disposed = false;
     if (!api) return;
     let joinedMeeting = false;
     let meetingClosed = false;
@@ -65,17 +70,18 @@ export default function JitsiPresentationControls({
             api.executeCommand('toggleVideo');
             await new Promise(resolve => setTimeout(resolve, 1200));
             if (await api.isVideoMuted() === before) {
-              onPresentationError?.('The camera did not change state. Check the camera control in Jitsi settings.');
+              callbacks.current.onPresentationError?.('The camera did not change state. Check the camera control in Jitsi settings.');
             }
           }
         }
       } catch {
-        onPresentationError?.('The camera could not be changed. Check camera permissions and try again.');
+        callbacks.current.onPresentationError?.('The camera could not be changed. Check camera permissions and try again.');
       } finally { cameraBusy = false; }
     };
     const joined = () => { joinedMeeting = true; meetingClosed = false; };
     const closed = () => { joinedMeeting = false; meetingClosed = true; sharingVideo = false; };
     const startVideo = (url: string) => {
+      if (disposed || meetingClosed) return;
       if (sharingVideo) {
         api.executeCommand('stopShareVideo');
         sharingVideo = false;
@@ -91,19 +97,19 @@ export default function JitsiPresentationControls({
         const kind = getPresentationKind(detail.name || 'video.mp4');
         if (!kind) return;
         if (kind !== 'media') {
-          if (!onDocumentRequested) return;
-          void onDocumentRequested(detail.path, detail.approvalId);
+          if (!callbacks.current.onDocumentRequested) return;
+          void callbacks.current.onDocumentRequested(detail.path, detail.approvalId);
           detail.message = 'Opening the document in the meeting for everyone.';
           event.preventDefault();
           return;
         }
-        if (!isHost) {
+        if (!callbacks.current.isHost) {
           if (!detail.approvalId) { detail.message = 'Host approval is required to present this file.'; return; }
           event.preventDefault();
           detail.message = 'Opening the approved media in the meeting.';
           void consumeClientApproval(meetingId, detail.approvalId, 'present', { path: detail.path })
             .then(() => startVideo(getSharedVideoUrl(detail.path, window.location.origin)))
-            .catch(error => onPresentationError?.(error instanceof Error ? error.message : 'Host approval is required to present this file.'));
+            .catch(error => callbacks.current.onPresentationError?.(error instanceof Error ? error.message : 'Host approval is required to present this file.'));
           return;
         }
         startVideo(getSharedVideoUrl(detail.path, window.location.origin));
@@ -117,7 +123,7 @@ export default function JitsiPresentationControls({
       if (meetingClosed || detail?.meetingId !== meetingId || typeof detail?.url !== 'string') return;
       const url = normalizeVideoUrl(detail.url);
       if (!url) return;
-      if (!isHost) {
+      if (!callbacks.current.isHost) {
         event.preventDefault();
         void fetch(`/api/video-playlist?meetingId=${encodeURIComponent(meetingId)}`, { cache: 'no-store' })
           .then(async response => {
@@ -128,7 +134,7 @@ export default function JitsiPresentationControls({
             if (normalizeVideoUrl(approvedUrl || '') !== url) throw new Error('Host approval is required to play this video.');
             startVideo(url);
           })
-          .catch(error => onPresentationError?.(error instanceof Error ? error.message : 'Host approval is required to play this video.'));
+          .catch(error => callbacks.current.onPresentationError?.(error instanceof Error ? error.message : 'Host approval is required to play this video.'));
         return;
       }
       try {
@@ -141,7 +147,7 @@ export default function JitsiPresentationControls({
     };
     const stopPlaylistVideo = (event: Event) => {
       const detail = (event as CustomEvent).detail;
-      if (!isHost || meetingClosed || detail?.meetingId !== meetingId) return;
+      if (!callbacks.current.isHost || meetingClosed || detail?.meetingId !== meetingId) return;
       try {
         api.executeCommand('stopShareVideo');
         sharingVideo = false;
@@ -152,10 +158,10 @@ export default function JitsiPresentationControls({
     // instead of running the built-in Share video dialog or recorder.
     const toolbarButtonClicked = (event: { key?: string; button?: string }) => {
       const key = event?.key || event?.button;
-      if (key === JITSI_SHARED_VIDEO_BUTTON) onPlaylistRequested?.();
-      if (key === JITSI_RECORDING_BUTTON) onRecordingRequested?.();
-      if (key === JITSI_HANGUP_BUTTON) onHangupRequested?.();
-      if (key === JITSI_SCREEN_SHARE_BUTTON) onScreenRequested?.();
+      if (key === JITSI_SHARED_VIDEO_BUTTON) callbacks.current.onPlaylistRequested?.();
+      if (key === JITSI_RECORDING_BUTTON) callbacks.current.onRecordingRequested?.();
+      if (key === JITSI_HANGUP_BUTTON) callbacks.current.onHangupRequested?.();
+      if (key === JITSI_SCREEN_SHARE_BUTTON) callbacks.current.onScreenRequested?.();
       if (key === JITSI_CAMERA_BUTTON) void toggleCamera();
     };
     api.addEventListener('videoConferenceJoined', joined);
@@ -165,6 +171,7 @@ export default function JitsiPresentationControls({
     window.addEventListener(JITSI_PLAYLIST_PLAY_EVENT, playPlaylistVideo);
     window.addEventListener(JITSI_PLAYLIST_STOP_EVENT, stopPlaylistVideo);
     return () => {
+      disposed = true;
       api.removeListener?.('videoConferenceJoined', joined);
       api.removeListener?.('readyToClose', closed);
       api.removeListener?.('toolbarButtonClicked', toolbarButtonClicked);
@@ -172,7 +179,7 @@ export default function JitsiPresentationControls({
       window.removeEventListener(JITSI_PLAYLIST_PLAY_EVENT, playPlaylistVideo);
       window.removeEventListener(JITSI_PLAYLIST_STOP_EVENT, stopPlaylistVideo);
     };
-  }, [api, meetingId, participantKey, isHost, onPresentationError, onPlaylistRequested, onRecordingRequested, onHangupRequested, onDocumentRequested, onScreenRequested]);
+  }, [api, meetingId, participantKey]);
 
   return null;
 }

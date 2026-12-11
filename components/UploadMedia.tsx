@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { readApiResponse } from '@/lib/api-response'
 import { FileUpload } from './FileUpload'
 import FileAllowance, { useFileAllowance } from './FileAllowance'
 import { uploadSharedFile, formatFileBytes } from '@/lib/file-upload-client'
@@ -65,8 +66,8 @@ export default function UploadMedia({
       const res = await fetch(`/api/files/list?meetingId=${encodeURIComponent(meetingId)}&t=${Date.now()}`, {
         cache: 'no-store',
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to refresh files')
+      const data = await readApiResponse(res, 'Failed to refresh files')
+      if (!Array.isArray(data.files)) throw new Error('The file list is incomplete.')
       const filesList = (data.files || []).map((file: any) => ({
         name: file.name,
         path: file.path,
@@ -84,7 +85,7 @@ export default function UploadMedia({
     if (!meetingId) return
     try {
       const res = await fetch(`/api/meeting-activity?meetingId=${encodeURIComponent(meetingId)}`)
-      const data = await res.json()
+      const data = await readApiResponse(res, 'Failed to refresh meeting activity')
       const items = (data.activity || []).filter((item: MeetingActivityItem) => item.type === 'file_shared')
       setRecentActivity(items.slice(0, 5))
     } catch (err) {

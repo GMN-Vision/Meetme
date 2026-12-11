@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, writeFile, rm, access } from 'node:fs/promises';
@@ -17,7 +18,35 @@ export async function convertWordDocumentToPdf(bytes: Uint8Array) {
   return convertToPdf(bytes, 'doc', 'writer_pdf_Export', 'Word document preview');
 }
 
+// Concurrent viewers of identical bytes share a LibreOffice job. Keep a bounded
+// cache of immutable output for late joiners without retaining source files.
+const conversions = new Map<string, Promise<Buffer>>();
+const previews = new Map<string, Buffer>();
+const previewBudget = 64 * 1024 ** 2;
+let previewBytes = 0;
 async function convertToPdf(bytes: Uint8Array, extension: string, filter: string, label: string) {
+  const key = extension + ':' + createHash('sha256').update(bytes).digest('hex');
+  const cached = previews.get(key);
+  if (cached) return cached;
+  const pending = conversions.get(key);
+  if (pending) return pending;
+  const conversion = runConversion(bytes, extension, filter, label).then(pdf => {
+    if (pdf.length <= previewBudget) {
+      for (const [oldKey, old] of previews) {
+        if (previewBytes + pdf.length <= previewBudget) break;
+        previews.delete(oldKey);
+        previewBytes -= old.length;
+      }
+      previews.set(key, pdf);
+      previewBytes += pdf.length;
+    }
+    return pdf;
+  }).finally(() => conversions.delete(key));
+  conversions.set(key, conversion);
+  return conversion;
+}
+
+async function runConversion(bytes: Uint8Array, extension: string, filter: string, label: string) {
   if (activeConversions >= 2) throw new Error('Other files are being prepared. Please retry shortly.');
   activeConversions++;
   let binary: string | undefined;

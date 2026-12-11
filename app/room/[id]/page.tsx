@@ -23,6 +23,7 @@ import PresentationWorkspace from '@/components/PresentationWorkspace';
 import PresentationPages from '@/components/PresentationPages';
 import { getPresentationKind } from '@/lib/shared-file-types';
 import { Files, ListVideo } from 'lucide-react';
+import { useMeetingPresentation } from '@/hooks/useMeetingPresentation';
 import { useRecording } from '@/hooks/useRecording';
 import Link from 'next/link';
 import { isPlanUpgradeError } from '@/components/UpgradeCallout';
@@ -43,6 +44,10 @@ interface MeetingDetails {
   actionItems?: Array<{ item: string; owner?: string }>;
   transcript?: Array<{ text: string; timestamp: number; speakerId: string; speaker: string }>;
   speakerLabels?: Array<{ speakerId: string; name: string; color: string }>;
+}
+
+function captionKey(line: { timestamp: number; speakerId: string; text: string }) {
+  return JSON.stringify([Math.round(line.timestamp), line.speakerId, line.text.toLowerCase()]);
 }
 
 const speakerColors = [
@@ -81,7 +86,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   const [isPlaylistOpen, setIsPlaylistOpen] = useState(false);
   const [isFilesOpen, setIsFilesOpen] = useState(false);
   const [unreadFiles, setUnreadFiles] = useState(0);
-  const [sharedPresentation, setSharedPresentation] = useState<{ path: string; name: string; page: number; isPresenter: boolean; updatedAt: string } | null>(null);
+  const [documentToken, setDocumentToken] = useState('');
   const [presentationError, setPresentationError] = useState('');
   const [showExitOptions, setShowExitOptions] = useState(false);
   const [endingForAll, setEndingForAll] = useState(false);
@@ -92,6 +97,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   const videoStageRef = useRef<HTMLDivElement | null>(null);
   const presentationPanelRef = useRef<HTMLElement | null>(null);
   const transcriptEntriesRef = useRef<Array<{ text: string; timestamp: number; speakerId: string; speaker: string }>>([]);
+  const transcriptKeys = useRef(new Set<string>());
   const partialTranscriptRef = useRef<Map<string, { text: string; timestamp: number; speakerId: string; speaker: string }>>(new Map());
   const speakerLabelsRef = useRef<Map<string, { speakerId: string; name: string; color: string }>>(new Map());
   const latestSummaryRef = useRef<any | null>(null);
@@ -131,7 +137,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     unavailableReason: recordingUnavailable,
     elapsedTime: recordingElapsedTime,
     clearError: clearRecordingError,
-  } = useRecording(meetingId);
+  } = useRecording(accessGranted ? meetingId : '');
 
   useEffect(() => {
     // Each tab owns its presence. Shared display names/accounts must not let
@@ -215,6 +221,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
           return;
         }
         if (typeof accessData.documentAccessToken === 'string' && accessData.documentAccessToken) {
+          setDocumentToken(accessData.documentAccessToken);
           try {
             localStorage.setItem(
               `melanam:meeting-document-access:${meetingId}:${participantKey}`,
@@ -238,6 +245,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
               }))
               .filter((entry: any) => entry.text.length > 0)
           : [];
+        transcriptKeys.current = new Set(transcriptEntriesRef.current.map(captionKey));
         checkpointedLineCountRef.current = transcriptEntriesRef.current.length;
         partialTranscriptRef.current.clear();
 
@@ -415,6 +423,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
             transcript,
             speakerLabels,
             generateSummary: Boolean(options?.generateSummary),
+            acknowledgeOnly: !summaryPayload && !options?.generateSummary,
           }),
         });
 
@@ -497,24 +506,33 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       }
       partialTranscriptRef.current.delete(speakerId);
 
-      const key = `${Math.round(caption.timestamp)}|${speakerId}|${caption.text.toLowerCase()}`;
-      const exists = transcriptEntriesRef.current.some((item) => (
-        `${Math.round(item.timestamp)}|${item.speakerId}|${item.text.toLowerCase()}` === key
-      ));
-
-      if (!exists) {
+      const key = captionKey(entry);
+      if (!transcriptKeys.current.has(key)) {
+        transcriptKeys.current.add(key);
         transcriptEntriesRef.current.push(entry);
-        setAiResults((current: any) => ({
-          ...(current || {}),
-          meetingId,
-          transcript: getTranscriptSnapshot(),
-          speakerLabels: Array.from(speakerLabelsRef.current.values()),
-        }));
         scheduleLivePersist();
       }
     },
-    [getTranscriptSnapshot, meetingId, scheduleLivePersist]
+    [scheduleLivePersist]
   );
+
+  // Only the open host panel needs sorted display snapshots. Checkpoint offsets
+  // continue to use the complete append-only arrival history.
+  useEffect(() => {
+    if (!showAiResults || !isMeetingHost) return;
+    let displayed = -1;
+    const refresh = () => {
+      const count = transcriptEntriesRef.current.length;
+      if (displayed === count) return;
+      displayed = count;
+      const transcript = getTranscriptSnapshot();
+      const speakerLabels = Array.from(speakerLabelsRef.current.values());
+      setAiResults((current: any) => ({ ...current, meetingId, transcript, speakerLabels }));
+    };
+    refresh();
+    const timer = setInterval(refresh, 500);
+    return () => clearInterval(timer);
+  }, [showAiResults, isMeetingHost, meetingId, getTranscriptSnapshot]);
 
   const handleSummaryPersist = useCallback(
     (summary: any) => {
@@ -567,7 +585,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     const handler = async (e: any) => {
       try {
         const detailMeetingId = e?.detail?.meetingId || meetingId;
-        if (!detailMeetingId) return;
+        if (detailMeetingId !== meetingId || (e?.detail?.summary && e.detail.autoOpen === false)) return;
 
         const shouldAutoOpen = Boolean(e?.detail?.autoOpen);
         const liveSummary = e?.detail?.summary || null;
@@ -728,19 +746,8 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
     return () => window.removeEventListener(JITSI_SCREEN_REQUEST_EVENT, request);
   }, [handleScreenRequested, meetingId]);
 
-  const updatePresentation = useCallback(async (path: string | null, approvalId?: string) => {
-    const token = localStorage.getItem(`melanam:meeting-document-access:${meetingId}:${participantKey}`);
-    if (!token) throw new Error('Your meeting document access has expired. Rejoin and try again.');
-    const response = await fetch('/api/meeting-presentation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ meetingId, path, approvalId }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not update the presentation.');
-    setSharedPresentation(result.presentation);
-    setPresentationError('');
-  }, [meetingId, participantKey]);
+  const { sharedPresentation, updatePresentation, changePresentationPage } =
+    useMeetingPresentation(meetingId, participantKey, accessGranted, jitsiApi, documentToken);
 
   const handleDocumentRequested = useCallback(async (path: string, approvalId?: string) => {
     try {
@@ -749,42 +756,6 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       setPresentationError(error instanceof Error ? error.message : 'Could not present the document.');
     }
   }, [updatePresentation]);
-
-  const changePresentationPage = useCallback(async (page: number) => {
-    if (!sharedPresentation?.isPresenter) throw new Error('Only the presenter can change pages.');
-    const token = localStorage.getItem(`melanam:meeting-document-access:${meetingId}:${participantKey}`);
-    if (!token) throw new Error('Your meeting document access has expired.');
-    const response = await fetch('/api/meeting-presentation', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ meetingId, path: sharedPresentation.path, page }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not change pages.');
-    setSharedPresentation(result.presentation);
-  }, [meetingId, participantKey, sharedPresentation?.path, sharedPresentation?.isPresenter]);
-
-  useEffect(() => {
-    if (!accessGranted || !participantKey) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const token = localStorage.getItem(`melanam:meeting-document-access:${meetingId}:${participantKey}`);
-        if (!token) return;
-        const response = await fetch(`/api/meeting-presentation?meetingId=${encodeURIComponent(meetingId)}`, {
-          headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
-        });
-        if (!response.ok) return;
-        const result = await response.json();
-        if (!stopped) setSharedPresentation(current =>
-          current?.path === result.presentation?.path && current?.updatedAt === result.presentation?.updatedAt && current?.page === result.presentation?.page
-            ? current : result.presentation || null);
-      } catch { /* Keep the current viewer during a temporary connection loss. */ }
-      finally { if (!stopped) timer = setTimeout(refresh, 3000); }
-    };
-    void refresh();
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [accessGranted, meetingId, participantKey]);
 
   const presentationUrl = sharedPresentation ? `/present?${new URLSearchParams({
     path: sharedPresentation.path,
@@ -796,7 +767,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
 
   useEffect(() => {
     if (sharedPresentation) presentationPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [sharedPresentation?.updatedAt]);
+  }, [sharedPresentation?.path]);
 
   const recordingEnabled = meeting?.recordingEnabled !== false;
 
@@ -983,7 +954,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
           <button type="button" onClick={() => { setIsFilesOpen(open => !open); setIsPlaylistOpen(false); }} aria-expanded={isFilesOpen} aria-controls="room-shared-files" className={`button-secondary relative min-w-0 gap-2 px-2 text-xs ${isFilesOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><Files className="h-4 w-4 shrink-0" /> Share File{unreadFiles > 0 && !isFilesOpen && <span aria-label={`${unreadFiles} unread shared files`} className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-400" />}</button>
         </div>
         <aside id="room-shared-files" aria-label="Share File sidebar" className={`${isFilesOpen ? 'block' : 'hidden'} order-4 min-w-0 xl:order-none xl:block`}>
-          <FileShare meetingId={meetingId} presentationEnabled participantKey={participantKey} noteOwner={userEmail || guestName} isHost={isMeetingHost} filesOpen={isFilesOpen} onUnreadChange={setUnreadFiles} title="Share File" showHeader={false} className="room-glass-panel room-side-scroll" />
+          <FileShare api={jitsiApi} meetingId={meetingId} presentationEnabled participantKey={participantKey} noteOwner={userEmail || guestName} isHost={isMeetingHost} filesOpen={isFilesOpen} onUnreadChange={setUnreadFiles} title="Share File" showHeader={false} className="room-glass-panel room-side-scroll" />
         </aside>
       </div>
       {presentationError && <p role="alert" className="mx-auto mb-3 max-w-5xl rounded-lg border border-rose-500/40 bg-rose-950 px-4 py-2 text-sm text-rose-100">{presentationError}</p>}
@@ -991,14 +962,14 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         <section ref={presentationPanelRef} aria-label="Shared presentation" className="mx-auto mb-6 mt-6 flex w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
           <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2 text-sm">
             <span className="min-w-0 truncate font-medium">Presenting: {sharedPresentation.name}</span>
-            {isMeetingHost && <div className="flex shrink-0 items-center gap-2">
+            {(isMeetingHost || sharedPresentation.isPresenter) && <div className="flex shrink-0 items-center gap-2">
               {getPresentationKind(sharedPresentation.name) === 'slides' && <a href={presentationUrl.replace('embedded=1', 'embedded=0')} target="_blank" rel="noreferrer" className="rounded-lg bg-sky-900 px-3 py-1.5 hover:bg-sky-800">Open in OmniEdit</a>}
               <button type="button" onClick={() => { void updatePresentation(null).catch(error => setPresentationError(error.message)); }} className="rounded-lg bg-zinc-800 px-3 py-1.5 hover:bg-zinc-700">Stop presenting</button>
             </div>}
           </div>
           <PresentationWorkspace notes={sharedPresentation.isPresenter ? <PresenterNotes meetingId={meetingId} filePath={SPEECH_NOTE_PATH} owner={userEmail || guestName} sidePanel /> : undefined}>
             {['pdf', 'slides'].includes(getPresentationKind(sharedPresentation.name) || '') ?
-              <PresentationPages meetingId={meetingId} path={sharedPresentation.path} participantKey={participantKey} page={sharedPresentation.page || 1} isPresenter={sharedPresentation.isPresenter} onPageChange={changePresentationPage} /> :
+              <PresentationPages key={sharedPresentation.path} token={documentToken} meetingId={meetingId} path={sharedPresentation.path} page={sharedPresentation.page || 1} isPresenter={sharedPresentation.isPresenter} onPageChange={changePresentationPage} /> :
               <iframe key={`${sharedPresentation.path}:${sharedPresentation.updatedAt}`} title={`Shared presentation: ${sharedPresentation.name}`} src={presentationUrl} className="h-full w-full border-0 bg-white" />}
           </PresentationWorkspace>
         </section>

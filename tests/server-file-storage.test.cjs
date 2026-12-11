@@ -61,14 +61,22 @@ test('server uploads reserve quota, enforce ownership and offsets, stream downlo
   const response = await init(); assert.equal(response.status, 200);
   const upload = await response.json();
   assert.equal((await init(3)).status, 402, 'pending upload reserves its full size');
+  const reserveAgain = () => POST(new Request('https://app/api/files/upload', { method: 'POST',
+    body: JSON.stringify({ meetingId: 'room', name: 'retry.txt', size: 1, requestId: '00000000000040008000000000000001' }) }));
+  const first = await (await reserveAgain()).json();
+  assert.equal((await (await reserveAgain()).json()).path, first.path);
+  assert.equal(documents.filter(file => file.path === first.path).length, 1);
+  await DELETE(new Request('https://app/api/files/delete', { method: 'DELETE', body: JSON.stringify({ path: first.path }) }));
   const put = (offset, body) => PUT(new Request(`https://app/api/files/upload?path=${encodeURIComponent(upload.path)}&offset=${offset}`, { method: 'PUT', body }));
   email = 'intruder@example.com'; assert.equal((await put(0, 'abc')).status, 404); email = 'owner@example.com';
   assert.equal((await put(1, 'abc')).status, 409);
-  assert.equal((await put(0, Buffer.alloc(storage.CHUNK_BYTES + 1))).status, 400);
+  assert.equal((await put(0, Buffer.alloc(storage.CHUNK_BYTES + 1))).status, 413);
   assert.equal((await storage.localDownload(upload.path)).status, 404, 'partial uploads cannot be downloaded');
   assert.equal((await put(0, '01234')).status, 200);
   assert.equal((await put(0, '01234')).status, 409, 'duplicate chunks cannot overwrite committed data');
   const last = await put(5, '56789'); assert.equal((await last.json()).ready, true);
+  const cleanup = await DELETE(new Request('https://app/api/files/delete', { method: 'DELETE', body: JSON.stringify({ path: upload.path, partialOnly: true }) }));
+  assert.equal(cleanup.status, 409, 'lost acknowledgement cleanup preserves a complete file');
   assert.equal(fs.readFileSync(storage.diskPath(upload.path), 'utf8'), '0123456789');
   const download = await storage.localDownload(upload.path);
   assert.equal(await download.text(), '0123456789');
@@ -102,7 +110,8 @@ test('client splits files into small requests and cleans up reservations after e
     if (init.method === 'POST') return Response.json({ path: 'local/room/id', chunkBytes: 4 });
     if (init.method === 'DELETE') return Response.json({ ok: true });
     if (fail) return Response.json({ error: 'Disk full' }, { status: 400 });
-    return Response.json({ offset: Number(new URL(url, 'https://app').searchParams.get('offset')) + init.body.size });
+    const offset = Number(new URL(url, 'https://app').searchParams.get('offset')) + init.body.size;
+    return Response.json({ offset, ready: offset === 10 });
   };
   try {
     const file = new Blob(['0123456789']); file.name = 'file.txt';
@@ -123,7 +132,7 @@ test('cancelling an active upload stops later chunks and removes the reservation
     calls.push(init.method);
     if (init.method === 'POST') return Response.json({ path: 'local/room/cancelled', chunkBytes: 4 });
     if (init.method === 'DELETE') return Response.json({ ok: true });
-    assert.equal(init.signal, controller.signal);
+    assert.equal(init.signal.aborted, false);
     return new Promise((_resolve, reject) => {
       init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
     });
@@ -167,7 +176,7 @@ test('media uploads negotiate proxy request limits without skipping or duplicati
     if (init.body.size > 1024 ** 2) return new Response('<html>Request too large</html>', { status: 413 });
     accepted.push(Buffer.from(await init.body.arrayBuffer()));
     offset += init.body.size;
-    return Response.json({ offset });
+    return Response.json({ offset, ready: offset === bytes.length });
   });
   const bytes = Buffer.alloc(5 * 1024 ** 2 + 13, 0xab);
   const file = new Blob([bytes], { type: 'video/mp4' }); file.name = 'clip.MP4';
@@ -217,4 +226,17 @@ test('allowance API shows each plan limit and reduces the send allowance to rema
   allowance = await (await GET()).json();
   assert.equal(allowance.availableFileBytes, 0);
   signedIn = false; assert.equal((await GET()).status, 401);
+});
+
+test('a proxy HTML success response after commit is reconciled before another PUT', async t => {
+  const calls = [];
+  t.mock.method(global, 'fetch', async (url, options = {}) => {
+    calls.push(options.method || 'GET');
+    if (options.method === 'POST') return Response.json({ path: 'local/room/id', chunkBytes: 4 });
+    if (options.method === 'PUT') return new Response('<html>proxy fallback</html>', { headers: { 'Content-Type': 'text/html' } });
+    return Response.json({ offset: 4, ready: true });
+  });
+  const { uploadSharedFile } = load('lib/file-upload-client.ts');
+  await uploadSharedFile(new File(['abcd'], 'file.txt'), 'room', () => {});
+  assert.deepEqual(calls, ['POST', 'PUT', 'GET']);
 });
