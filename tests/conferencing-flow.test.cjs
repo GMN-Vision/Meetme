@@ -114,6 +114,7 @@ for (const subscription of [null, { plan: 'pro', active: true }, { plan: 'busine
     await act(async () => { tree = create(React.createElement(MeetingWorkspace, null, 'Meeting content')); });
     t.after(() => act(() => tree.unmount()));
     assert.equal(requests.filter(r => r.options?.method === 'POST').length, subscription ? 0 : 1);
+    if (!subscription) assert.deepEqual(JSON.parse(requests[1].options.body), { plan: 'free', initializeOnly: true });
     assert.equal(tree.root.findByType('main').children[0], 'Meeting content');
     const links = tree.root.findAllByType('a').map(link => link.props.href);
     assert.ok(links.includes('/meetings'));
@@ -121,6 +122,26 @@ for (const subscription of [null, { plan: 'pro', active: true }, { plan: 'busine
     assert.ok(!links.includes('/meetings/notes'));
   });
 }
+
+test('automatic Free activation inserts once and preserves existing memberships', async () => {
+  let subscription;
+  const { activateFreeMembership } = load('lib/membership.ts', {
+    '@/lib/db': async () => {},
+    '@/models/Meeting': {},
+    '@/models/Subscription': {
+      findOneAndUpdate: async (_filter, update) => subscription ||= update.$setOnInsert,
+    },
+  });
+  const user = { _id: 'account-id', email: 'New@Example.com' };
+  const free = await activateFreeMembership(user, 'First meeting', true);
+  assert.equal(free.plan, 'free');
+  assert.equal(free.status, 'active');
+  assert.equal(free.amount, 0);
+  assert.equal(free.currentPeriodEnd, null);
+  assert.equal(await activateFreeMembership(user, 'Retry', true), free);
+  subscription = { plan: 'pro', status: 'canceled' };
+  assert.equal(await activateFreeMembership(user, 'First meeting', true), subscription);
+});
 
 test('any signed-in person can start a meeting and failed starts remain retryable', async t => {
   const navigations = [];

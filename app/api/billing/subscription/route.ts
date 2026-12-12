@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { plan, billingCycle = 'monthly', notes } = body;
+    const { plan, billingCycle = 'monthly', notes, initializeOnly } = body;
 
     if (!plan) {
       return NextResponse.json({ error: 'Plan is required' }, { status: 400 });
@@ -72,6 +72,11 @@ export async function POST(req: NextRequest) {
         },
         { status: 402 }
       );
+    }
+
+    if (initializeOnly === true) {
+      const subscription = await activateFreeMembership(user, 'Free plan activated on first meeting visit', true);
+      return NextResponse.json({ success: true, subscription: serializeMembership(subscription) });
     }
 
     const existingMembership = await findMembershipByEmail(user.email);

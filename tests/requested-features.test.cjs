@@ -88,6 +88,8 @@ test('bulk deletion requires admin auth and validates a bounded explicit ID list
 
 test('create meeting persists schedule without starting a session and rejects past times', async () => {
  let email = 'Host@Example.com'; let saved;
+ let membership = 'PLAN_REQUIRED';
+ let activations = 0;
  const route = load('app/api/create-meeting/route.ts', {
   '@/lib/meeting-schedule': schedule,
   'nanoid': { nanoid: () => 'future-room' },
@@ -97,15 +99,29 @@ test('create meeting persists schedule without starting a session and rejects pa
   '../../../models/Organization': {},
   'next-auth': { getServerSession: async () => email ? { user: { email } } : null },
   '../../../lib/auth-options': { authOptions: {} },
-  '../../../lib/membership': { checkRoomCreationLimit: async () => ({ ok: true }) },
+  '../../../lib/membership': {
+   checkRoomCreationLimit: async () => membership ? { ok: false, code: membership, status: 402 } : { ok: true },
+   activateFreeMembership: async (_user, _notes, initializeOnly) => {
+    assert.equal(initializeOnly, true);
+    activations++;
+    membership = null;
+   },
+  },
   '../../../lib/workspace-usage': { getWorkspaceQuota: async () => ({ scope: 'user', plan: 'free', planDefinition: { maxParticipants: 120, maxMeetingMinutes: 180 } }) },
  });
  const request = body => ({ json: async () => body });
+ assert.equal((await route.POST(request({ title: 'Instant meeting' }))).status, 201);
+ assert.equal(saved.planSnapshot, 'free');
+ assert.equal(activations, 1);
  const future = new Date(Date.now() + 86400000).toISOString();
  assert.equal((await route.POST(request({ title: 'Planning', scheduledAt: future }))).status, 201);
  assert.equal(saved.scheduledAt.toISOString(), future);
  assert.equal(saved.hostEmail, 'host@example.com');
+ assert.equal(activations, 1);
  assert.equal(saved.activeSessionStartedAt, undefined);
+ membership = 'PLAN_INACTIVE';
+ assert.equal((await route.POST(request({ title: 'Instant meeting' }))).status, 402);
+ assert.equal(activations, 1);
  assert.equal((await route.POST(request({ title: 'Past', scheduledAt: '2020-01-01T00:00:00Z' }))).status, 400);
  email = '';
  assert.equal((await route.POST(request({ title: 'Planning', scheduledAt: future }))).status, 401);

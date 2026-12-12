@@ -83,38 +83,50 @@ export async function findMembershipByEmail(userEmail: string) {
   return Subscription.findOne({ userEmail: userEmail.toLowerCase() });
 }
 
-export async function activateFreeMembership(user: { _id: unknown; email: string }, notes = 'Free plan selected by user') {
+export async function activateFreeMembership(user: { _id: unknown; email: string }, notes = 'Free plan selected by user', initializeOnly = false) {
   await dbConnect();
   const now = new Date();
-  return Subscription.findOneAndUpdate(
-    { userEmail: user.email.toLowerCase() },
-    {
-      userId: String(user._id),
-      userEmail: user.email.toLowerCase(),
-      plan: 'free',
-      status: 'active',
-      billingCycle: 'monthly',
-      amount: 0,
-      currency: 'INR',
-      includedCredits: getIncludedCredits('free'),
-      usedCredits: 0,
-      extraCredits: 0,
-      pendingPurchaseType: '',
-      pendingPlanKey: '',
-      pendingBillingCycle: '',
-      pendingPlanAmount: 0,
-      pendingCreditPackKey: '',
-      pendingCreditAmount: 0,
-      pendingCreditQuantity: 0,
-      razorpayOrderId: '',
-      cancelAtPeriodEnd: false,
-      currentPeriodStart: now,
-      currentPeriodEnd: getNextPeriodEnd('monthly', now),
-      lastCreditResetAt: now,
-      notes,
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  const filter = { userEmail: user.email.toLowerCase() };
+  const fields = {
+    userId: String(user._id),
+    userEmail: filter.userEmail,
+    plan: 'free',
+    status: 'active',
+    billingCycle: 'monthly',
+    amount: 0,
+    currency: 'INR',
+    includedCredits: getIncludedCredits('free'),
+    usedCredits: 0,
+    extraCredits: 0,
+    pendingPurchaseType: '',
+    pendingPlanKey: '',
+    pendingBillingCycle: '',
+    pendingPlanAmount: 0,
+    pendingCreditPackKey: '',
+    pendingCreditAmount: 0,
+    pendingCreditQuantity: 0,
+    razorpayOrderId: '',
+    cancelAtPeriodEnd: false,
+    currentPeriodStart: now,
+    currentPeriodEnd: initializeOnly ? null : getNextPeriodEnd('monthly', now),
+    lastCreditResetAt: now,
+    notes,
+  };
+  const options = { upsert: true, new: true, setDefaultsOnInsert: true };
+  if (!initializeOnly) return Subscription.findOneAndUpdate(filter, fields, options);
+
+  try {
+    return await Subscription.findOneAndUpdate(filter, {
+      // A stable ID lets simultaneous first visits converge on the same membership.
+      $setOnInsert: { ...fields, _id: user._id, createdAt: now, updatedAt: now },
+    }, { ...options, timestamps: false });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      const existing = await Subscription.findOne(filter);
+      if (existing) return existing;
+    }
+    throw error;
+  }
 }
 
 export async function upsertPendingPlanMembership({

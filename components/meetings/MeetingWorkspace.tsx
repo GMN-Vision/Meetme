@@ -29,7 +29,7 @@ export function MeetingWorkspace({ children }: { children: React.ReactNode }) {
         if (!body.subscription) {
           const activation = await fetch('/api/billing/subscription', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ plan: 'free', notes: 'Free plan activated on first meeting visit' }),
+            body: JSON.stringify({ plan: 'free', initializeOnly: true }),
           });
           if (!activation.ok) {
             const result = await activation.json();

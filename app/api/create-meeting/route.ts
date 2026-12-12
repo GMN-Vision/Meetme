@@ -7,7 +7,7 @@ import User from '../../../models/User';
 import Organization from '../../../models/Organization';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../lib/auth-options';
-import { checkRoomCreationLimit } from '../../../lib/membership';
+import { activateFreeMembership, checkRoomCreationLimit } from '../../../lib/membership';
 import { getWorkspaceQuota } from '../../../lib/workspace-usage';
 
 export async function POST(req: NextRequest) {
@@ -33,13 +33,19 @@ export async function POST(req: NextRequest) {
     let orgPolicies = null;
     const dbUser = await User.findOne({ email: userEmail.toLowerCase() });
     const role = dbUser?.role === 'admin' ? 'admin' : 'user';
-    const workspaceQuota = await getWorkspaceQuota(userEmail, role === 'admin');
+    let workspaceQuota = await getWorkspaceQuota(userEmail, role === 'admin');
     if (!workspaceQuota) {
       return NextResponse.json({ error: 'Active workspace plan required' }, { status: 402 });
     }
 
     if (role !== 'admin' && workspaceQuota.scope === 'user') {
-      const membershipCheck = await checkRoomCreationLimit(userEmail);
+      let membershipCheck = await checkRoomCreationLimit(userEmail);
+      if (!membershipCheck.ok && membershipCheck.code === 'PLAN_REQUIRED' && dbUser) {
+        await activateFreeMembership(dbUser, 'Free plan activated on first meeting visit', true);
+        membershipCheck = await checkRoomCreationLimit(userEmail);
+        workspaceQuota = await getWorkspaceQuota(userEmail);
+        if (!workspaceQuota) return NextResponse.json({ error: 'Active workspace plan required' }, { status: 402 });
+      }
       if (!membershipCheck.ok) {
         return NextResponse.json(
           { error: membershipCheck.error, code: membershipCheck.code, membership: membershipCheck.membership || null },
