@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     if (access.response) return access.response;
 
     const key = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY;
-    if (!key) return captionReply({ error: 'Server transcription is unavailable. Try a browser with speech recognition.' }, 503);
+    if (!key) return captionReply({ error: 'Subtitle transcription is unavailable.' }, 503);
     const params = new URLSearchParams({ expires_in_seconds: '10' });
     if (access.remainingMs !== null) {
       const seconds = Math.floor(access.remainingMs / 1000) - 10;

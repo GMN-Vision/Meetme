@@ -14,41 +14,6 @@ interface AudioCaptureProps {
   labelClassName?: string;
 }
 
-type SpeechRecognitionResult = {
-  isFinal: boolean;
-  [index: number]: {
-    transcript: string;
-  };
-};
-
-type SpeechRecognitionEvent = Event & {
-  resultIndex: number;
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResult;
-  };
-};
-
-type SpeechRecognitionErrorEvent = Event & {
-  error?: string;
-  message?: string;
-};
-
-type BrowserSpeechRecognition = EventTarget & {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  onstart: (() => void) | null;
-  onresult: ((event: SpeechRecognitionEvent) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
-  onend: (() => void) | null;
-};
-
-type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
-
 const RECORDER_MIME_TYPES = [
   'audio/webm;codecs=opus',
   'audio/webm',
@@ -81,13 +46,6 @@ async function requestSubtitleSession(method: 'PUT' | 'PATCH' | 'DELETE', header
     return { response, result };
   } finally {
     clearTimeout(timeout);
-  }
-}
-
-declare global {
-  interface Window {
-    SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
   }
 }
 
@@ -222,6 +180,7 @@ export function AudioCapture({
   return (
     <div className={wrapperClassName}>
       <button
+        type="button"
         disabled={!enabled}
         aria-pressed={state !== 'off'}
         onClick={state !== 'off' ? () => {
@@ -259,7 +218,6 @@ async function captureSpeech(
   meetingId: string, sessionId: string, signal: AbortSignal,
   listening: () => void, failed: (cause: unknown) => void,
 ) {
-  let recognition: BrowserSpeechRecognition | null = null;
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
   let timer: ReturnType<typeof setTimeout>;
@@ -269,16 +227,9 @@ async function captureSpeech(
   let usingRecorder = false;
   const transport = new AbortController();
 
-  const releaseRecognition = () => {
-    if (!recognition) return;
-    recognition.onstart = recognition.onend = recognition.onerror = recognition.onresult = null;
-    try { recognition.abort(); } catch { /* Already stopped. */ }
-    recognition = null;
-  };
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
     if (!finishingSessions.has(signal)) transport.abort();
-    releaseRecognition();
     if (recorder?.state === 'recording') recorder.stop();
     stream?.getTracks().forEach(track => track.stop());
   }, { once: true });
@@ -341,8 +292,6 @@ async function captureSpeech(
   async function startRecorder() {
     if (signal.aborted || usingRecorder) return;
     usingRecorder = true;
-    clearTimeout(timer);
-    releaseRecognition();
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       throw new Error(window.isSecureContext === false ? 'Open the meeting over HTTPS to use the microphone.' : 'This browser cannot record microphone audio for subtitles.');
     }
@@ -384,71 +333,17 @@ async function captureSpeech(
     finally { sending = false; }
   }
 
-  let usingStream = false;
-  async function startServerCapture() {
-    if (signal.aborted || usingStream || usingRecorder) return;
-    usingStream = true;
-    clearTimeout(timer);
-    releaseRecognition();
-    try {
-      await startLiveCaptionStream(meetingId, signal, (text, final) => {
-        if (pending.length && !pending[pending.length - 1].final) pending.pop();
-        enqueue(text, final);
-        void publish();
-      }, () => { void startRecorder().catch(failed); }, sessionId);
-      if (!signal.aborted) listening();
-    } catch {
-      if (!signal.aborted) await startRecorder();
-    }
-  }
-
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { await startServerCapture(); return; }
   try {
-    recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-    recognition.onstart = () => { clearTimeout(timer); listening(); };
-    let finalized = 0;
-    let quickEnds = 0;
-    let startedAt = Date.now();
-    recognition.onresult = event => {
+    await startLiveCaptionStream(meetingId, signal, (text, final) => {
       if (signal.aborted) return;
-      listening();
       if (pending.length && !pending[pending.length - 1].final) pending.pop();
-      const interim: string[] = [];
-      // resultIndex only marks what changed. Earlier interim results are still
-      // part of the current sentence and must be included in its replacement.
-      for (let i = finalized; i < event.results.length; ++i) {
-        const result = event.results[i];
-        const text = result[0]?.transcript.trim();
-        if (!text) continue;
-        if (result.isFinal) {
-          enqueue(text, true);
-          finalized = i + 1;
-        } else interim.push(text);
-      }
-      if (interim.length) enqueue(interim.join(' '), false);
+      enqueue(text, final);
       void publish();
-    };
-    recognition.onerror = event => {
-      if (signal.aborted || event.error === 'no-speech') return;
-      void startServerCapture().catch(failed);
-    };
-    recognition.onend = () => {
-      if (signal.aborted) return;
-      finalized = 0;
-      quickEnds = Date.now() - startedAt < 1000 ? quickEnds + 1 : 0;
-      if (quickEnds >= 2) { void startServerCapture().catch(failed); return; }
-      timer = setTimeout(() => {
-        startedAt = Date.now();
-        try { recognition?.start(); } catch { void startServerCapture().catch(failed); }
-      }, 250);
-    };
-    timer = setTimeout(() => { void startServerCapture().catch(failed); }, 12000);
-    recognition.start();
-  } catch { await startServerCapture(); }
+    }, () => { void startRecorder().catch(failed); }, sessionId);
+    if (!signal.aborted) listening();
+  } catch {
+    await startRecorder();
+  }
 }
 
 function getSupportedAudioMimeType() {

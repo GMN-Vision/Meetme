@@ -3,7 +3,6 @@ import { requireCredits } from '@/lib/membership';
 import { authorizeCaptionPublisher, storeCaption } from '@/lib/meeting-captions';
 
 const ASSEMBLYAI_API_KEY = process.env.ASSEMBLYAI_API_KEY || process.env.AAI_API_KEY || '';
-const ASSEMBLYAI_TRANSCRIBE_LANGUAGE = process.env.ASSEMBLYAI_TRANSCRIBE_LANGUAGE || process.env.AAI_TRANSCRIBE_LANGUAGE || '';
 
 type AssemblyAIUtterance = {
   text?: string;
@@ -50,10 +49,10 @@ async function transcribeAudio(audioUrl: string): Promise<AssemblyAITranscript> 
     },
     body: JSON.stringify({
       audio_url: audioUrl,
-      speech_models: ['universal-3-pro', 'universal-2'],
-      ...(ASSEMBLYAI_TRANSCRIBE_LANGUAGE
-        ? { language_detection: false, language_code: ASSEMBLYAI_TRANSCRIBE_LANGUAGE }
-        : { language_detection: true }),
+      speech_models: ['assemblyai-stt-3-7', 'universal-2'],
+      language_detection: true,
+      // Let silent chunks complete with empty text so the recorder can keep listening.
+      language_detection_options: { on_no_speech_detected: 'fallback', fallback_language: 'en' },
       speaker_labels: true,
       punctuate: true,
       format_text: true,
@@ -125,7 +124,7 @@ function extractCaptionSegments(
 
 export async function POST(request: NextRequest) {
   if (!ASSEMBLYAI_API_KEY) {
-    return NextResponse.json({ error: 'Server transcription is unavailable. Try a browser with speech recognition.' }, { status: 503 });
+    return NextResponse.json({ error: 'Subtitle transcription is unavailable.' }, { status: 503 });
   }
 
   try {

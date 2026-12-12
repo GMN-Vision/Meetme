@@ -4,14 +4,10 @@ const React = require('react');
 const { act, create } = require('react-test-renderer');
 const load = require('./load-typescript.cjs');
 
-test('native captions keep every final result while an earlier publish is in flight', async t => {
-  let speech, release, view;
+test('streaming captions publish English and Hindi without a language selector', async t => {
+  let receiveCaption, release, view;
   const previous = global.window;
-  global.window = { webkitSpeechRecognition: class {
-    constructor() { speech = this; }
-    start() { this.onstart(); }
-    abort() {}
-  } };
+  global.window = new EventTarget();
   t.after(() => { if (view) act(() => view.unmount()); global.window = previous; });
   const sent = [];
   t.mock.method(global, 'fetch', async (_url, options) => {
@@ -21,21 +17,60 @@ test('native captions keep every final result while an earlier publish is in fli
     }
     return Response.json({ success: true });
   });
-  const { AudioCapture } = load('components/AudioCapture.tsx', { '@/components/UpgradeCallout': { isPlanUpgradeError: () => false } });
+  const { AudioCapture } = load('components/AudioCapture.tsx', {
+    '@/components/UpgradeCallout': { isPlanUpgradeError: () => false },
+    '@/lib/live-caption-stream': {
+      async startLiveCaptionStream(_meetingId, _signal, onCaption) { receiveCaption = onCaption; },
+    },
+  });
   await act(async () => { view = create(React.createElement(AudioCapture, { meetingId: 'room' })); });
+  assert.equal(view.root.findAllByType('select').length, 0);
   await act(async () => view.root.findByType('button').props.onClick());
-  const results = [];
-  for (const text of ['Hello', 'Again', 'Again']) {
-    results.push({ 0: { transcript: text }, isFinal: true });
-    act(() => speech.onresult({ results, resultIndex: results.length - 1 }));
-  }
+  const finalCaptions = ['Hello', 'नमस्ते।', 'नमस्ते।'];
+  for (const text of finalCaptions) act(() => receiveCaption(text, true));
   await act(async () => { release(); });
-  assert.deepEqual(sent, ['Hello', 'Again', 'Again']);
+  assert.deepEqual(sent, finalCaptions);
 
-  results.push({ 0: { transcript: 'The earlier part of the sentence' }, isFinal: false });
-  results.push({ 0: { transcript: 'continues here' }, isFinal: false });
-  await act(async () => { speech.onresult({ results, resultIndex: results.length - 1 }); });
-  assert.equal(sent.at(-1), 'The earlier part of the sentence continues here');
+  const partial = 'फिर मिलेंगे, see you tomorrow';
+  await act(async () => { receiveCaption(partial, false); });
+  assert.equal(sent.at(-1), partial);
+});
+
+test('recorded-audio captions request automatic language detection', async t => {
+  const previousKey = process.env.ASSEMBLYAI_API_KEY;
+  process.env.ASSEMBLYAI_API_KEY = 'test-key';
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.ASSEMBLYAI_API_KEY;
+    else process.env.ASSEMBLYAI_API_KEY = previousKey;
+  });
+  const saved = [];
+  const { POST } = load('app/api/transcribe-audio/route.ts', {
+    '@/lib/membership': {},
+    '@/lib/meeting-captions': {
+      authorizeCaptionPublisher: async () => ({ free: true, participant: { meeting: {} } }),
+      storeCaption: async (_meeting, caption) => saved.push(caption.text),
+    },
+  });
+  let transcriptionRequest;
+  const text = 'नमस्ते, welcome to the meeting.';
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (url.endsWith('/upload')) return Response.json({ upload_url: 'https://example.test/audio' });
+    if (url.endsWith('/transcript')) {
+      transcriptionRequest = JSON.parse(options.body);
+      return Response.json({ id: 'caption-job' });
+    }
+    return Response.json({ status: 'completed', text });
+  });
+  const form = new FormData();
+  form.append('meetingId', 'room');
+  form.append('audio', new Blob([new Uint8Array(1024)], { type: 'audio/webm' }), 'chunk.webm');
+  const response = await POST(new Request('https://meeting.example/api/transcribe-audio', { method: 'POST', body: form }));
+  assert.equal(response.status, 200);
+  assert.equal(transcriptionRequest.language_detection, true);
+  assert.equal(transcriptionRequest.language_code, undefined);
+  assert.equal(transcriptionRequest.speech_models[0], 'assemblyai-stt-3-7');
+  assert.equal(transcriptionRequest.language_detection_options.on_no_speech_detected, 'fallback');
+  assert.deepEqual(saved, [text]);
 });
 
 test('remote caption readers use room authorization and the server-side caption address', async t => {
@@ -64,10 +99,7 @@ test('the subtitle toggle shows the paused time and resumes with the server bala
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
   t.mock.method(performance, 'now', () => Date.now());
   const previous = global.window;
-  global.window = Object.assign(new EventTarget(), { SpeechRecognition: class {
-    start() { this.onstart(); }
-    abort() {}
-  } });
+  global.window = new EventTarget();
   let view;
   t.after(() => { if (view) act(() => view.unmount()); global.window = previous; });
   const requests = [];
@@ -75,7 +107,10 @@ test('the subtitle toggle shows the paused time and resumes with the server bala
     requests.push({ method: options.method, id: options.headers['X-Subtitle-Session'] });
     return Response.json({ remainingMs: requests.length === 1 ? 600000 : 595000 });
   });
-  const { AudioCapture } = load('components/AudioCapture.tsx', { '@/components/UpgradeCallout': { isPlanUpgradeError: () => false } });
+  const { AudioCapture } = load('components/AudioCapture.tsx', {
+    '@/components/UpgradeCallout': { isPlanUpgradeError: () => false },
+    '@/lib/live-caption-stream': { async startLiveCaptionStream() {} },
+  });
   await act(async () => { view = create(React.createElement(AudioCapture, { meetingId: 'review' })); });
   const press = () => act(async () => { await view.root.findByType('button').props.onClick(); });
   const output = text => assert.ok(view.root.findAllByType('div').some(node => node.props.children === text));

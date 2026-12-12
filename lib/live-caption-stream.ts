@@ -1,22 +1,17 @@
 import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
 
-/**
- * Streaming models that transcribe more than one language and accept the
- * `language_detection` flag. Universal-3.6 Pro code-switches natively across
- * its 32 supported languages, so no language has to be picked up front.
- */
-const LANGUAGE_DETECTION_MODELS = new Set([
-  'universal-3-6-pro',
-  'universal-streaming-multilingual',
+const DEFAULT_SPEECH_MODEL = 'universal-3-6-pro';
+const MULTILINGUAL_SPEECH_MODELS = new Set([
+  DEFAULT_SPEECH_MODEL,
+  'assemblyai-stt-3-7-realtime',
+  'assemblyai-stt-3-7-realtime-agent',
 ]);
 
-const DEFAULT_SPEECH_MODEL = 'universal-3-6-pro';
-
 export function resolveCaptionSpeechModel(model?: string | null) {
-  return String(model || '').trim() || DEFAULT_SPEECH_MODEL;
+  const configured = String(model || '').trim();
+  return MULTILINGUAL_SPEECH_MODELS.has(configured) ? configured : DEFAULT_SPEECH_MODEL;
 }
 
-/** Streams microphone audio without browser language locking or batch uploads. */
 export async function startLiveCaptionStream(meetingId: string, signal: AbortSignal, onCaption: (text: string, final: boolean) => void, onError: (message: string) => void, sessionId: string) {
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -49,12 +44,13 @@ export async function startLiveCaptionStream(meetingId: string, signal: AbortSig
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not start captions.');
     check();
-    const speechModel = resolveCaptionSpeechModel(data.model);
-    const params = new URLSearchParams({ token: data.token, sample_rate: String(context.sampleRate), speech_model: speechModel });
-    // The provider picks the spoken language on its own; this flag only asks it
-    // to report the language of each turn. English-only models reject it, so it
-    // is sent only to models that support it.
-    if (LANGUAGE_DETECTION_MODELS.has(speechModel)) params.set('language_detection', 'true');
+    // Leaving language_codes unset allows the model to follow changes in the spoken language.
+    const params = new URLSearchParams({
+      token: data.token,
+      sample_rate: String(context.sampleRate),
+      speech_model: resolveCaptionSpeechModel(data.model),
+      language_detection: 'true',
+    });
     socket = new WebSocket(`wss://streaming.assemblyai.com/v3/ws?${params}`);
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Caption connection timed out.')), 10000);
