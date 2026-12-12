@@ -18,6 +18,11 @@ test('recent meeting search, sorting, and clearing preserve room links', async t
   await act(async () => { tree = create(React.createElement(MeetingDashboard)); });
   t.after(() => act(() => tree.unmount()));
   const rooms = () => tree.root.findAllByType('article').map(node => node.props['data-room']);
+  const recentToggle = () => tree.root.findByProps({ 'aria-controls': 'recent-meetings-content' });
+  assert.equal(recentToggle().props['aria-expanded'], false);
+  assert.deepEqual(rooms(), []);
+  act(() => recentToggle().props.onClick());
+  assert.equal(recentToggle().props['aria-expanded'], true);
   assert.deepEqual(rooms(), ['newer', 'older']);
   await act(async () => tree.root.findByProps({ 'aria-label': 'Sort recent meetings' }).props.onChange({ target: { value: 'oldest' } }));
   assert.deepEqual(rooms(), ['older', 'newer']);
@@ -25,6 +30,8 @@ test('recent meeting search, sorting, and clearing preserve room links', async t
   assert.deepEqual(rooms(), ['older']);
   await act(async () => tree.root.findByProps({ 'aria-label': 'Clear search' }).props.onClick());
   assert.equal(rooms().length, 2);
+  act(() => recentToggle().props.onClick());
+  assert.deepEqual(rooms(), []);
 });
 
 test('copy invite keeps room IDs encoded and reports clipboard failure', async t => {
