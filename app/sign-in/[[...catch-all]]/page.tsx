@@ -119,7 +119,7 @@ export default function Page() {
                 <input id="email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="input-modern !min-h-11 !pl-11" />
               </div>
             </div>
-            <button type="submit" disabled={loading || googleLoading} className="flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-60">{loading ? 'Sending secure link…' : 'Continue with email'}</button>
+            <button type="submit" disabled={loading || googleLoading} className="button-primary min-h-11 w-full disabled:opacity-60">{loading ? 'Sending secure link…' : 'Continue with email'}</button>
           </form>
 
           {displayNotice && <div role="alert" aria-live="polite" className={'mt-5 flex gap-3 rounded-xl border p-4 text-sm leading-6 ' + (displayNotice.type === 'success' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-red-500/30 bg-red-500/10 text-red-300')}>{displayNotice.type === 'success' ? <CheckCircle2 className="mt-1 h-4 w-4 shrink-0" /> : <TriangleAlert className="mt-1 h-4 w-4 shrink-0" />}<p>{displayNotice.text}</p></div>}

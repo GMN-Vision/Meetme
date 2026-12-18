@@ -1,0 +1,30 @@
+/* Use the Start meeting treatment for primary actions on every page. */
+html[data-theme] .button-primary.button-primary,
+html[data-theme]:has(.mkt-page) .button-primary.button-primary {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#100c23, #100c23) padding-box,
+    conic-gradient(from var(--light-angle), #7050a680 0deg, #7050a680 190deg, #a78bfa 240deg, #f0abfc 275deg, #ffffff 295deg, #7aa7ff 320deg, #7050a680 360deg) border-box;
+  color: #fff;
+  box-shadow: 0 8px 26px -10px #833bd966, 0 0 12px #c44ad51a;
+  animation: rotating-label-light calc(var(--border-duration, 4s) * .75) linear infinite var(--border-direction, normal);
+}
+html[data-theme] .button-primary.button-primary:hover,
+html[data-theme]:has(.mkt-page) .button-primary.button-primary:hover {
+  background:
+    linear-gradient(#1b1034, #1b1034) padding-box,
+    conic-gradient(from var(--light-angle), #7050a680 0deg, #7050a680 190deg, #a78bfa 240deg, #f0abfc 275deg, #ffffff 295deg, #7aa7ff 320deg, #7050a680 360deg) border-box;
+  color: #fff;
+  box-shadow: 0 10px 30px -8px #833bd980, 0 0 20px #c44ad533;
+}
+html[data-theme] .button-primary.button-primary:disabled { animation-play-state: paused; }
+html[data-theme] .button-primary.button-primary::before { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  /* Keep the requested decorative border moving gently, even when the system
+     disables other interface motion. Override the global one-frame reset. */
+  html[data-theme] .button-primary.button-primary,
+  html[data-theme]:has(.mkt-page) .button-primary.button-primary {
+    animation-duration: 8s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

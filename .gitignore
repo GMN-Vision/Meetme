@@ -1,5 +1,6 @@
 node_modules
 .next
+/.next-*/
 .next-theme-check
 .next-recording-check
 .next-conferencing-check
