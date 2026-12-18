@@ -161,7 +161,7 @@ export default function PresentPage() {
         }
 
         if (usesOmniEdit) {
-          const isLegacyWord = sharedFileExtension(file.name) === 'doc';
+          const isWordDocument = ['doc', 'docx'].includes(sharedFileExtension(file.name));
           try {
             const response = await fetch(
               `/api/omniedit/config?path=${encodeURIComponent(file.path)}&meetingId=${encodeURIComponent(file.meetingId)}`,
@@ -187,7 +187,7 @@ export default function PresentPage() {
 
             editor = new window.DocsAPI.DocEditor(
               'omniedit-editor',
-              (isLegacyWord || kind === 'pdf' || kind === 'slides') ? {
+              (isWordDocument || kind === 'pdf' || kind === 'slides') ? {
                 ...body.config,
                 events: { ...body.config.events, onError: () => void openPdfFallback(documentAccessToken) },
               } : body.config,
@@ -200,7 +200,7 @@ export default function PresentPage() {
             return;
           } catch (officeError) {
             if (controller.signal.aborted) return;
-            if (kind !== 'slides' && kind !== 'pdf' && !isLegacyWord) throw officeError;
+            if (kind !== 'slides' && kind !== 'pdf' && !isWordDocument) throw officeError;
             await openPdfFallback(documentAccessToken);
             return;
           }

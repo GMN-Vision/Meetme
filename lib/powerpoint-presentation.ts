@@ -14,8 +14,9 @@ export async function convertPresentationToPdf(bytes: Uint8Array, extension: str
   return convertToPdf(bytes, extension, 'impress_pdf_Export', 'PowerPoint presentation');
 }
 
-export async function convertWordDocumentToPdf(bytes: Uint8Array) {
-  return convertToPdf(bytes, 'doc', 'writer_pdf_Export', 'Word document preview');
+export async function convertWordDocumentToPdf(bytes: Uint8Array, extension = 'doc') {
+  if (!['doc', 'docx'].includes(extension)) throw new Error('Unsupported Word document format.');
+  return convertToPdf(bytes, extension, 'writer_pdf_Export', 'Word document preview');
 }
 
 // Concurrent viewers of identical bytes share a LibreOffice job. Keep a bounded

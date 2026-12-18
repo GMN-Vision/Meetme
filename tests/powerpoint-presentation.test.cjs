@@ -53,6 +53,10 @@ test('shared slide preview uses the stored file name and is available to other p
   assert.equal(document.status, 200);
   assert.equal(document.headers.get('content-type'), 'application/pdf');
   assert.equal(await document.text(), '%PDF-doc');
+  stored = { name: 'shared.DOCX', size: 4 };
+  const docx = await GET(request());
+  assert.equal(docx.status, 200);
+  assert.equal(await docx.text(), '%PDF-doc');
 });
 
 test('real PPT, PPTX and DOC files convert to PDF without changing the originals', async t => {
@@ -103,4 +107,14 @@ test('real PPT, PPTX and DOC files convert to PDF without changing the originals
   assert.equal(wordPdf.subarray(0, 5).toString(), '%PDF-');
   assert.ok(wordPdf.length > 1000);
   assert.deepEqual(await fs.readFile(wordFile), wordBytes);
+  await promisify(execFile)(binary, [
+    `-env:UserInstallation=${pathToFileURL(path.join(directory, 'fixture-profile')).href}`,
+    '--headless', '--convert-to', 'docx', '--outdir', directory, wordSource,
+  ], { timeout: 60000, windowsHide: true });
+  const docxFile = path.join(directory, 'notes.docx');
+  const docxBytes = await fs.readFile(docxFile);
+  const docxPdf = await convertWordDocumentToPdf(docxBytes, 'docx');
+  assert.equal(docxPdf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(docxPdf.length > 1000);
+  assert.deepEqual(await fs.readFile(docxFile), docxBytes);
 });
