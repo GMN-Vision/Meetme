@@ -51,7 +51,7 @@ export function MeetingRecordings() {
   };
   const button = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-zinc-600 px-3 py-2 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 disabled:opacity-50';
   return (
-    <section aria-labelledby="meeting-recordings-title" className="rounded-xl border border-[#27272a] bg-[#18181b] p-4 sm:p-5">
+    <section aria-labelledby="meeting-recordings-title" className="rounded-xl border border-[var(--palette-border)] bg-[var(--palette-surface)] p-4 sm:p-5">
       <div className="flex items-center gap-3">
         <Video className="h-5 w-5 text-zinc-300" />
         <h2 id="meeting-recordings-title" className="text-lg font-semibold text-zinc-100">Meeting recordings</h2>

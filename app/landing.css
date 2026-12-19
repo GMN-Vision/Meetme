@@ -3,16 +3,6 @@ html[data-theme]:has(.mkt-page) {
   --brand-sky: #29a9ec;
   --brand-coral: #e8573a;
   --brand-gold: #f5b53d;
-  --palette-base: #f8fcff;
-  --palette-surface: #fff;
-  --palette-raised: #eaf5fd;
-  --palette-border: #cddfeb;
-  --palette-text: #112b48;
-  --palette-muted: #465e76;
-  --palette-accent: #07558d;
-  --palette-blue: #106eb1;
-  --palette-glow: #d7f0ff;
-  --aurora-soft: #deefff99;
   --landing-shadow: 0 16px 42px -26px #174c7c4d, inset 0 1px #fff;
   --landing-shadow-raised: 0 24px 64px -32px #105b9270, 0 8px 24px -16px #29a9ec66;
 }

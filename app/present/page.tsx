@@ -300,7 +300,7 @@ export default function PresentPage() {
           <span className="mr-2 font-bold text-sky-300">OmniEdit</span>{file.name || 'Presentation'}
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-        {isHost && <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold hover:bg-sky-500">
+        {isHost && <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800">
           <Upload className="h-4 w-4" />{uploading ? 'Uploading…' : 'Upload File'}
           <input type="file" className="sr-only" disabled={uploading} onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void upload(picked); }} />
         </label>}
@@ -308,7 +308,7 @@ export default function PresentPage() {
           type="button"
           disabled={loading || !!error}
           onClick={share}
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm disabled:opacity-50"
+          className="rounded-lg bg-emerald-700 px-4 py-2 text-sm text-white disabled:opacity-50"
         >
           Share in meeting
         </button>}

@@ -110,11 +110,11 @@ export function AIMeetingNotesPanel({
     <GlowCard id="meeting-insights" className="ai-notes-panel scroll-mt-24">
       <div className="ai-notes-panel__header flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-xl">
-          <div className="inline-flex items-center gap-2 rounded-md border border-[#d4d4d8]/45 bg-[#27272a] px-2.5 py-1 text-xs font-bold text-[#e4e4e7]">
+          <div className="inline-flex items-center gap-2 rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-2.5 py-1 text-xs font-bold text-[var(--palette-text)]">
             <Sparkles className="h-4 w-4" />
             Meeting Intelligence
           </div>
-          <h3 className="mt-2 font-display text-xl font-semibold text-[#fafafa]">{title}</h3>
+          <h3 className="mt-2 font-display text-xl font-semibold text-[var(--palette-text)]">{title}</h3>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
           <PanelMetric label="Briefs" value={allMeetings.length} />
@@ -124,7 +124,7 @@ export function AIMeetingNotesPanel({
       </div>
 
       {message ? (
-        <div className="mt-3 rounded-md border border-[#27272a] bg-[#27272a] px-3 py-2 text-sm font-semibold text-[#a1a1aa]">
+        <div className="mt-3 rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-3 py-2 text-sm font-semibold text-[var(--palette-muted)]">
           {message}
         </div>
       ) : null}
@@ -147,15 +147,15 @@ export function AIMeetingNotesPanel({
               <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-[15px] font-semibold text-[#fafafa]">
+                    <p className="truncate text-[15px] font-semibold text-[var(--palette-text)]">
                       {meeting.title || meeting.meetingId}
                     </p>
-                    <span className="rounded-md border border-[#3f3f46] bg-[#27272a] px-2 py-1 text-sm font-semibold text-[#a1a1aa]">
+                    <span className="rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-2 py-1 text-sm font-semibold text-[var(--palette-muted)]">
                       {meeting.updatedAt ? new Date(meeting.updatedAt).toLocaleDateString() : 'Recent'}
                     </span>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-[#d4d4d8]">{leadSummary}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#a1a1aa]">
+                  <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-[var(--palette-text)]">{leadSummary}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-medium text-[var(--palette-muted)]">
                     <StatChip icon={FileText} label={`${(meeting.transcript || []).length} transcript lines`} />
                     <StatChip icon={Users} label={`${(meeting.speakerLabels || []).length || 0} speakers`} />
                     <StatChip icon={CheckCircle2} label={`${(meeting.keyDecisions || []).length} decisions`} />
@@ -167,14 +167,14 @@ export function AIMeetingNotesPanel({
                     type="button"
                     onClick={() => downloadTranscript(meeting.meetingId, meeting.transcript || [])}
                     disabled={(meeting.transcript || []).length === 0}
-                    className="inline-flex h-8 items-center gap-2 rounded-md border border-[#3f3f46] bg-[#27272a] px-2.5 text-xs font-semibold text-[#e4e4e7] transition hover:border-[#d4d4d8]/70 hover:bg-[#27272a] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-2 rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-2.5 text-xs font-semibold text-[var(--palette-text)] transition hover:border-[var(--palette-muted)] hover:bg-[var(--palette-raised)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Save transcript
                   </button>
                   <Link
                     href={`/recordings/${encodeURIComponent(meeting.meetingId)}`}
-                    className="inline-flex h-8 items-center rounded-md bg-[#27272a] px-2.5 text-xs font-semibold text-[#fafafa] transition hover:bg-[#3f3f46]"
+                    className="inline-flex h-8 items-center rounded-md bg-[var(--palette-raised)] px-2.5 text-xs font-semibold text-[var(--palette-text)] transition hover:bg-[var(--palette-surface)]"
                   >
                     Open Brief
                   </Link>
@@ -182,7 +182,7 @@ export function AIMeetingNotesPanel({
                     type="button"
                     onClick={() => void handleDeleteSummary(meeting)}
                     disabled={deletingMeetingId === meeting.meetingId}
-                    className="inline-flex h-8 items-center gap-2 rounded-md border border-[#f87171]/45 bg-[#21171a] px-2.5 text-xs font-semibold text-[#ff9292] transition hover:bg-[#321b20] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-2 rounded-md border border-[#f87171]/45 bg-red-50 px-2.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label="Delete meeting summary"
                     title="Delete meeting summary"
                   >
@@ -201,7 +201,7 @@ export function AIMeetingNotesPanel({
           <button
             type="button"
             onClick={() => setVisibleCount((count) => count + 3)}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[#3f3f46] bg-[#27272a] px-3 text-sm font-semibold text-[#a1a1aa] transition hover:border-[#d4d4d8]/70 hover:text-[#e4e4e7]"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-3 text-sm font-semibold text-[var(--palette-muted)] transition hover:border-[var(--palette-muted)] hover:text-[var(--palette-text)]"
           >
             <ChevronDown className="h-4 w-4" />
             Show more summaries
@@ -210,7 +210,7 @@ export function AIMeetingNotesPanel({
           <button
             type="button"
             onClick={() => setVisibleCount(3)}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[#3f3f46] bg-[#27272a] px-3 text-sm font-semibold text-[#a1a1aa] transition hover:border-[#d4d4d8]/70 hover:text-[#e4e4e7]"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-3 text-sm font-semibold text-[var(--palette-muted)] transition hover:border-[var(--palette-muted)] hover:text-[var(--palette-text)]"
           >
             <ChevronUp className="h-4 w-4" />
             Show fewer
@@ -218,7 +218,7 @@ export function AIMeetingNotesPanel({
         ) : null}
 
         {allMeetings.length === 0 ? (
-          <div className="rounded-md border border-dashed border-[#3f3f46] bg-[#27272a] p-4 text-sm leading-6 text-[#a1a1aa]">
+          <div className="rounded-md border border-dashed border-[var(--palette-border)] bg-[var(--palette-raised)] p-4 text-sm leading-6 text-[var(--palette-muted)]">
             Professional summaries, key notes, decisions, action items, and downloadable transcripts will appear here after meetings are processed.
           </div>
         ) : null}
@@ -231,17 +231,17 @@ export function AIMeetingNotesPanel({
 
 function PanelMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="min-w-[5.25rem] rounded-md border border-[#3f3f46] bg-[#27272a] px-3 py-2">
-      <div className="text-base font-semibold text-[#fafafa]">{value}</div>
-      <div className="text-sm font-semibold uppercase tracking-[0.12em] text-[#a1a1aa]">{label}</div>
+    <div className="min-w-[5.25rem] rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] px-3 py-2">
+      <div className="text-base font-semibold text-[var(--palette-text)]">{value}</div>
+      <div className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--palette-muted)]">{label}</div>
     </div>
   );
 }
 
 function StatChip({ icon: Icon, label }: { icon: typeof FileText; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#3f3f46] bg-[#27272a] px-2.5 py-1">
-      <Icon className="h-3.5 w-3.5 text-[#d4d4d8]" />
+    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--palette-border)] bg-[var(--palette-raised)] px-2.5 py-1">
+      <Icon className="h-3.5 w-3.5 text-[var(--palette-text)]" />
       {label}
     </span>
   );
@@ -275,12 +275,12 @@ function MeetingHighlights({
 
 function MiniList({ title, items }: { title: string; items: string[] }) {
   return (
-    <div className="rounded-md border border-[#3f3f46] bg-[#27272a] p-3">
-      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">{title}</p>
+    <div className="rounded-md border border-[var(--palette-border)] bg-[var(--palette-raised)] p-3">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--palette-muted)]">{title}</p>
       <div className="mt-2 space-y-1.5">
         {items.map((item, index) => (
-          <div key={`${title}-${index}`} className="flex gap-2 text-xs leading-4 text-[#d5dbe3]">
-            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d4d4d8]" />
+          <div key={`${title}-${index}`} className="flex gap-2 text-xs leading-4 text-[var(--palette-text)]">
+            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--palette-accent)]" />
             <span>{item}</span>
           </div>
         ))}

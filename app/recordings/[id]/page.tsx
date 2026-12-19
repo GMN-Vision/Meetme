@@ -61,7 +61,7 @@ export default function RecordingPage() {
 
   return (
     <div className="mx-auto w-full max-w-[80rem] px-4 py-8 sm:px-5">
-      <div className="mb-5 border-b border-[#27272a] pb-5">
+      <div className="mb-5 border-b border-[var(--palette-border)] pb-5">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-300">Recording and AI insights</p>
         <h1 className="mt-2 font-display text-2xl font-semibold text-zinc-100">
           {meeting.title || meeting.meetingId}

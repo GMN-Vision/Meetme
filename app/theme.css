@@ -1,30 +1,4 @@
-/* Shared purple, blue and white palette. Light is the default. */
-/* Meeting surfaces retain their established charcoal palette. */
-html[data-theme]:has(.meeting-workspace, .meeting-room) {
-  --palette-base: #09090b;
-  --palette-surface: #18181b;
-  --palette-raised: #27272a;
-  --palette-border: #52525b;
-  --palette-muted: #8c857a;
-  --palette-text: #fafafa;
-  --palette-accent: #a1a1aa;
-}
-html[data-theme='light'] {
-  color-scheme: light;
-  --palette-base: #faf8ff;
-  --palette-surface: #ffffff;
-  --palette-raised: #f0eafb;
-  --palette-border: #d6c9ea;
-  --palette-muted: #625575;
-  --palette-text: #28173e;
-  --palette-accent: #7133ba;
-  --palette-blue: #2563eb;
-  --palette-glow: #e6d4f7;
-  --aurora-purple: #b18ade;
-  --aurora-magenta: #e7a5d4;
-  --aurora-blue: #c5d3f8;
-  --aurora-soft: #e9d9f44d;
-}
+/* Shared colours for public pages, account forms, and the meetings workspace. */
 html[data-theme='dark'] {
   color-scheme: dark;
   --palette-base: #100b1d;
@@ -41,7 +15,33 @@ html[data-theme='dark'] {
   --aurora-blue: #20254f;
   --aurora-soft: #4b1d5733;
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) {
+html[data-theme='light'], html[data-theme]:has(.mkt-page) {
+  color-scheme: light;
+  --palette-base: #f8fcff;
+  --palette-surface: #fff;
+  --palette-raised: #eaf5fd;
+  --palette-border: #cddfeb;
+  --palette-text: #112b48;
+  --palette-muted: #465e76;
+  --palette-accent: #07558d;
+  --palette-blue: #106eb1;
+  --palette-glow: #d7f0ff;
+  --palette-field-border: #8299ac;
+  --aurora-soft: #deefff99;
+}
+html[data-theme='dark']:has(.meeting-room, .app-navbar-shell--room) {
+  color-scheme: dark;
+  --palette-base: #09090b;
+  --palette-surface: #18181b;
+  --palette-raised: #27272a;
+  --palette-border: #52525b;
+  --palette-muted: #8c857a;
+  --palette-text: #fafafa;
+  --palette-accent: #a1a1aa;
+  --app-bg: var(--palette-base);
+  --app-text: var(--palette-text);
+}
+html[data-theme] {
   --app-bg: var(--palette-base);
   --app-elevated: var(--palette-surface);
   --app-raised: var(--palette-raised);
@@ -51,13 +51,21 @@ html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) {
   --app-text: var(--palette-text);
   background: var(--app-bg);
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) body {
+html[data-theme] body {
   background: radial-gradient(ellipse at 10% 0, var(--aurora-soft), transparent 50%), var(--app-bg);
   color: var(--app-text);
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :focus-visible { outline-color: var(--palette-accent); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) ::selection { background: #d8ccff; color: #2b185c; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), textarea, select, option) {
+html[data-theme='light']:not(:has(.mkt-page, .meeting-room, .app-navbar-shell--room)) body {
+  background:
+    linear-gradient(var(--app-bg), transparent 15%, var(--app-bg) 100%) top / 100% 38rem no-repeat,
+    repeating-linear-gradient(90deg, #1a62a414 0 1px, transparent 1px 44px) top / 100% 38rem no-repeat,
+    repeating-linear-gradient(#1a62a414 0 1px, transparent 1px 44px) top / 100% 38rem no-repeat,
+    linear-gradient(118deg, #f0f7ff, #e0efff 75%, #d0e7fc) top / 100% 38rem no-repeat,
+    var(--app-bg);
+}
+html[data-theme] :focus-visible { outline-color: var(--palette-accent); }
+html[data-theme] ::selection { background: #d8ccff; color: #2b185c; }
+html[data-theme] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), textarea, select, option) {
   color: var(--palette-text);
   background-color: var(--palette-surface);
   border-color: var(--palette-border);
@@ -67,19 +75,21 @@ html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(input:not([typ
 .brand-logo-dark { display: none; }
 html[data-theme='dark'] .brand-logo-dark { display: block; }
 html[data-theme='dark'] .brand-logo-light { display: none; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.site-navigation, .app-navbar-shell, #mobile-navigation) {
+html[data-theme='dark']:has(.meeting-room, .app-navbar-shell--room) .brand-logo-dark { display: block; }
+html[data-theme='dark']:has(.meeting-room, .app-navbar-shell--room) .brand-logo-light { display: none; }
+html[data-theme] :is(.site-navigation, .app-navbar-shell, #mobile-navigation) {
   background: color-mix(in srgb, var(--palette-surface) 94%, transparent);
   border-color: var(--palette-border);
   box-shadow: 0 8px 30px #453c8812;
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.surface, .surface-strong, .template-card, .plan-card, .ai-notes-card, .app-guide-chat__panel, .room-glass-panel) {
+html[data-theme] :is(.surface, .surface-strong, .template-card, .plan-card, .ai-notes-card, .app-guide-chat__panel, .room-glass-panel) {
   background: var(--palette-surface); color: var(--palette-text); border-color: var(--palette-border);
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .meeting-start-card { background: linear-gradient(120deg, var(--palette-glow), var(--palette-raised)); border-color: var(--palette-border); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.button-primary, .mkt-btn--primary) {
+html[data-theme] .meeting-start-card { background: linear-gradient(120deg, var(--palette-glow), var(--palette-raised)); border-color: var(--palette-border); }
+html[data-theme] :is(.button-primary, .mkt-btn--primary) {
   background: linear-gradient(115deg, #7543da, #2563eb); color: #fff; border-color: #7543da;
 }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.button-primary, .mkt-btn--primary):hover { background: linear-gradient(115deg, #6233c2, #1d4ed8); }
+html[data-theme] :is(.button-primary, .mkt-btn--primary):hover { background: linear-gradient(115deg, #6233c2, #1d4ed8); }
 /* Keep the original animated edge and dark center in either mode. */
 html[data-theme] .hover-border-gradient.button-primary {
   border: 2px solid transparent;
@@ -96,30 +106,36 @@ html[data-theme] .hover-border-gradient.button-primary:hover {
   box-shadow: 0 10px 30px -8px #833bd980, 0 0 20px #c44ad533;
 }
 html[data-theme] .hover-border-gradient__glow { background: #b354d8; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.button-secondary, .mkt-btn--ghost, .mkt-btn--navy, .mkt-btn--light) { background: var(--palette-surface); border-color: var(--palette-border); color: var(--palette-text); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .button-secondary:hover { background: var(--palette-raised); border-color: var(--palette-accent); }
+html[data-theme] :is(.button-secondary, .mkt-btn--ghost, .mkt-btn--navy, .mkt-btn--light) { background: var(--palette-surface); border-color: var(--palette-border); color: var(--palette-text); }
+html[data-theme] .button-secondary:hover { background: var(--palette-raised); border-color: var(--palette-accent); }
 html[data-theme] .hover-border-gradient__light { background: conic-gradient(from var(--light-angle), #7543da, #60a5fa, #c4b5fd, #7543da); }
-html[data-theme='light'] .plan-popular { background: #6844d9; color: #fff; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .plan-card--recommended { border-color: var(--palette-accent); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .plan-popular { background: #6844d9; color: #fff; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .comparison-table thead th { background: var(--palette-raised); color: var(--palette-text); }
+html[data-theme] .plan-card--recommended { border-color: var(--palette-accent); }
+html[data-theme] .plan-popular { background: var(--palette-accent); color: #fff; }
+html[data-theme] .comparison-table thead th { background: var(--palette-raised); color: var(--palette-text); }
 
 /* Adapt existing neutral utility classes to both palettes. Keep media canvases dark. */
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is([class^='bg-zinc-9'], [class*=' bg-zinc-9'], [class^='bg-slate-9'], [class*=' bg-slate-9'], [class^='bg-gray-9'], [class*=' bg-gray-9']):not(.meeting-stage, .meeting-stage *, .excalidraw, .excalidraw *) { background-color: var(--palette-surface); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is([class^='bg-zinc-8'], [class*=' bg-zinc-8'], [class^='bg-slate-8'], [class*=' bg-slate-8'], [class^='bg-gray-8'], [class*=' bg-gray-8']):not(.meeting-stage *, .excalidraw *) { background-color: var(--palette-raised); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is([class*='border-zinc-'], [class*='border-slate-'], [class*='border-gray-'], [class*='border-white/']):not(.meeting-stage *, .excalidraw *) { border-color: var(--palette-border); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is(.text-white, [class*='text-zinc-1'], [class*='text-zinc-2'], [class*='text-zinc-3'], [class*='text-slate-1'], [class*='text-slate-2'], [class*='text-slate-3'], [class*='text-gray-1'], [class*='text-gray-2'], [class*='text-gray-3']):not(.button-primary, .mkt-btn--primary, .plan-popular, .meeting-stage *, .excalidraw *, [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-blue-'], [class*='bg-indigo-'], [class*='bg-purple-'], [class*='bg-violet-'], [class*='bg-sky-'], [class*='bg-emerald-']) { color: var(--palette-text); }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) :is([class*='text-zinc-4'], [class*='text-zinc-5'], [class*='text-slate-4'], [class*='text-slate-5'], [class*='text-gray-4'], [class*='text-gray-5']):not(.meeting-stage *, .excalidraw *) { color: var(--palette-muted); }
-html[data-theme='light'] :is(.bg-zinc-50, .bg-white) { background-color: #ede9fe; }
-html[data-theme='light'] :is(.text-sky-300, .text-blue-300, .text-indigo-300, .text-purple-300) { color: #5740b5; }
-html[data-theme='light'] :is(.text-rose-300, .text-red-300, .text-red-400) { color: #b42345; }
-html[data-theme='light'] .text-emerald-400 { color: #047857; }
-html[data-theme='light'] .text-amber-300 { color: #92400e; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .meeting-stage { background: #101225; }
-html[data-theme]:not(:has(.meeting-workspace, .meeting-room)) .meeting-stage :is(.ai-brief, .ai-brief *) { color: var(--palette-text); }
+html[data-theme] :is([class^='bg-zinc-9'], [class*=' bg-zinc-9'], [class^='bg-slate-9'], [class*=' bg-slate-9'], [class^='bg-gray-9'], [class*=' bg-gray-9']):not(.meeting-stage, .meeting-stage *, .excalidraw, .excalidraw *) { background-color: var(--palette-surface); }
+html[data-theme] :is([class^='bg-zinc-8'], [class*=' bg-zinc-8'], [class^='bg-slate-8'], [class*=' bg-slate-8'], [class^='bg-gray-8'], [class*=' bg-gray-8']):not(.meeting-stage *, .excalidraw *) { background-color: var(--palette-raised); }
+html[data-theme] :is([class*='border-zinc-'], [class*='border-slate-'], [class*='border-gray-'], [class*='border-white/']):not(.meeting-stage *, .excalidraw *) { border-color: var(--palette-border); }
+html[data-theme] :is(.text-white, [class^='text-zinc-1'], [class*=' text-zinc-1'], [class^='text-zinc-2'], [class*=' text-zinc-2'], [class^='text-zinc-3'], [class*=' text-zinc-3'], [class^='text-slate-1'], [class*=' text-slate-1'], [class^='text-slate-2'], [class*=' text-slate-2'], [class^='text-slate-3'], [class*=' text-slate-3'], [class^='text-gray-1'], [class*=' text-gray-1'], [class^='text-gray-2'], [class*=' text-gray-2'], [class^='text-gray-3'], [class*=' text-gray-3']):not(.button-primary, .mkt-btn--primary, .plan-popular, .meeting-stage *, .excalidraw *, [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-blue-'], [class*='bg-indigo-'], [class*='bg-purple-'], [class*='bg-violet-'], [class*='bg-sky-'], [class*='bg-emerald-']) { color: var(--palette-text); }
+html[data-theme] :is([class^='text-zinc-4'], [class*=' text-zinc-4'], [class^='text-zinc-5'], [class*=' text-zinc-5'], [class^='text-slate-4'], [class*=' text-slate-4'], [class^='text-slate-5'], [class*=' text-slate-5'], [class^='text-gray-4'], [class*=' text-gray-4'], [class^='text-gray-5'], [class*=' text-gray-5']):not(.meeting-stage *, .excalidraw *) { color: var(--palette-muted); }
+html[data-theme] .meeting-stage { background: #101225; }
 @media (max-width: 380px) { .theme-toggle { padding-inline: .5rem; } }
-html[data-theme='light'] .plan-card .plan-popular { background: #6844d9; color: #fff; }
-html[data-theme='light'] :is(.plan-card, .template-card, .mkt-window, .feature-carousel, .ai-notes-card) {
-  border-color: #dacdeb;
-  box-shadow: 0 8px 30px -14px #61378a26, inset 0 1px 0 #ffffff;
+
+/* Keep coloured statuses readable on the light interface. */
+html[data-theme='light'] {
+  & :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea, select) { border-color: var(--palette-field-border); }
+  & :is(input, textarea)::placeholder { color: var(--palette-muted); }
+  & ::selection { background: #bce7ff; color: var(--palette-text); }
+  & :is(.text-sky-200, .text-sky-300, .text-sky-400, .text-blue-300, .text-indigo-300, .text-purple-300):not(.meeting-stage *, .excalidraw *) { color: var(--palette-accent); }
+  & :is(.text-rose-200, .text-rose-300, .text-red-200, .text-red-300, .text-red-400):not(.meeting-stage *, .excalidraw *) { color: #a3213a; }
+  & :is(.text-emerald-200, .text-emerald-300, .text-emerald-400, .text-green-300):not(.meeting-stage *, .excalidraw *) { color: #087156; }
+  & :is(.text-amber-200, .text-amber-300):not(.meeting-stage *, .excalidraw *) { color: #87430c; }
+  & :is(.app-guide-chat__avatar, .app-guide-chat__icon:hover) { color: var(--palette-accent); }
+  & .site-footer { background: var(--palette-raised); border-color: var(--palette-border); }
+  & .site-navigation :is(a, button)[aria-current='page'] { color: var(--palette-accent); background: var(--palette-raised); }
+  & :is(.site-navigation, #mobile-navigation, .site-footer) :is(a, button):not(.button-primary):hover {
+    color: var(--palette-accent);
+    background-color: var(--palette-raised);
+  }
 }

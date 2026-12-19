@@ -52,12 +52,12 @@ export function MeetingWorkspace({ children }: { children: React.ReactNode }) {
           <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">{pathname.endsWith('/transcripts') ? 'Transcripts' : pathname.endsWith('/recordings') ? 'Your moments, saved.' : pathname.endsWith('/notes') ? 'Meeting notes' : 'Let’s meet.'}</h1>
           <p className="mt-2 text-sm text-zinc-400">{pathname.endsWith('/transcripts') ? 'Read, search, or share meeting transcripts and open their summaries.' : pathname.endsWith('/recordings') ? 'Revisit your recordings and the moments that matter.' : pathname.endsWith('/notes') ? 'Review summaries, decisions, and action items.' : 'Good conversations start here.'}</p>
         </div>
-        <Link href="/pricing" className="mt-1 shrink-0 rounded-full border border-zinc-800 px-3 py-2 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-white sm:px-4 sm:text-sm">Manage plan</Link>
+        <Link href="/pricing" className="mt-1 shrink-0 rounded-full border border-zinc-800 px-3 py-2 text-xs text-[var(--palette-muted)] transition hover:bg-[var(--palette-raised)] hover:text-[var(--palette-accent)] sm:px-4 sm:text-sm">Manage plan</Link>
       </header>
       <nav aria-label="Meeting navigation" className="mb-7 grid grid-cols-3 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-1.5 sm:mb-8 sm:flex sm:w-fit">
         {navigation.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
-            className={`inline-flex min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-3 text-xs font-medium transition sm:flex-row sm:gap-2 sm:px-5 sm:text-sm ${pathname === href ? 'bg-white text-zinc-950' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}>
+            className={`inline-flex min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-3 text-xs font-medium transition sm:flex-row sm:gap-2 sm:px-5 sm:text-sm ${pathname === href ? 'bg-[var(--palette-raised)] text-[var(--palette-accent)]' : 'text-[var(--palette-muted)] hover:bg-[var(--palette-raised)] hover:text-[var(--palette-accent)]'}`}>
             <Icon className="h-4 w-4 shrink-0" />{label}
           </Link>
         ))}

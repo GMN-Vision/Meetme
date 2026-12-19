@@ -1,7 +1,6 @@
 ﻿import type { Metadata } from 'next';
 import { AppChrome } from '../components/AppChrome';
 import { Providers } from './providers';
-import ThemeInitializer from '../components/ThemeInitializer';
 import '@excalidraw/excalidraw/index.css';
 import './globals.css';
 import './design-magenta.css';
@@ -95,11 +94,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark" data-design="zoom" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" data-design="zoom" data-theme="light" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="color-scheme" content="dark" />
+        <meta name="color-scheme" content="light dark" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -108,7 +107,6 @@ export default function RootLayout({
       <body>
         <div className="noise-overlay" aria-hidden="true" />
         <Providers>
-          <ThemeInitializer />
           <AppChrome />
           <main className="app-main">
             {children}

@@ -289,7 +289,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="page-shell-wide space-y-10 pb-16">
-      <section className="overflow-hidden rounded-lg border border-[#27272a] bg-[#18181b] p-6 sm:p-8">
+      <section className="overflow-hidden rounded-lg border border-[var(--palette-border)] bg-[var(--palette-surface)] p-6 sm:p-8">
         <div className="space-y-8">
           <header className="flex flex-wrap items-center justify-between gap-4">
             <div><p className="section-kicker">Melanam administration</p><h1 className="mt-2 text-3xl font-semibold">Admin dashboard</h1><p className="mt-2 text-sm text-zinc-400">People, plans, and meeting settings in one place.</p></div>

@@ -9,8 +9,8 @@ Melanam uses Manrope, rounded controls, defined surface boundaries, and separate
 
 ## Colour and surfaces
 
-- Use semantic `--palette-*` and `--app-*` tokens. In `app/theme.css`, light uses a lavender-white canvas (`#faf8ff`), white panels, deep purple text (`#28173e`), and purple accent (`#7133ba`). Dark uses a deep purple canvas (`#100b1d`), pale text, and lighter purple accent.
-- Room and workspace contexts have charcoal surfaces. Check `app/meeting-colors.css` and the route's existing overrides for controls, status colours, and meeting panels. Preserve `data-theme` and `data-design` behavior across current, magenta, and zoom variants where exposed.
+- Use semantic `--palette-*` and `--app-*` tokens. The default light theme shares the landing page's ice-blue canvas (`#f8fcff`), white panels, navy text (`#112b48`), and blue accent (`#07558d`). The darker palette remains available to the existing theme code.
+- Public and signed-in pages share a faint static grid behind the page opening. The landing page also has its animated grid. Live meeting controls use light surfaces around a dark video stage. Keep media and overlays readable on any video frame.
 - Reuse semantic success, warning, and destructive treatments. Pair colour with text or a meaningful icon. Use borders and surface tone to establish hierarchy.
 
 ## Layout and components
