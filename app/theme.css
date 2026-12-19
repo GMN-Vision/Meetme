@@ -56,10 +56,12 @@ html[data-theme] body {
   color: var(--app-text);
 }
 html[data-theme='light']:not(:has(.mkt-page, .meeting-room, .app-navbar-shell--room)) body {
+  --app-grid-step: 44px;
   background:
     linear-gradient(var(--app-bg), transparent 15%, var(--app-bg) 100%) top / 100% 38rem no-repeat,
-    repeating-linear-gradient(90deg, #1a62a414 0 1px, transparent 1px 44px) top / 100% 38rem no-repeat,
-    repeating-linear-gradient(#1a62a414 0 1px, transparent 1px 44px) top / 100% 38rem no-repeat,
+    repeating-linear-gradient(90deg, #1a62a414 0 1px, transparent 1px var(--app-grid-step)) top / 100% 38rem no-repeat,
+    repeating-linear-gradient(#1a62a414 0 1px, transparent 1px var(--app-grid-step)) top / 100% 38rem no-repeat,
+    var(--meeting-grid-fill, none),
     linear-gradient(118deg, #f0f7ff, #e0efff 75%, #d0e7fc) top / 100% 38rem no-repeat,
     var(--app-bg);
 }

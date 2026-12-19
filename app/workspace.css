@@ -1,4 +1,19 @@
 /* Light surfaces for the meetings workspace and the room controls. */
+@supports (background-position: round(down, 50%, 44px) top) {
+  html[data-theme='light'] body:has(.meeting-workspace #live-sessions) {
+    --meeting-grid-cell-size: var(--app-grid-step) var(--app-grid-step);
+    --meeting-grid-cell-light: linear-gradient(145deg, #8abdf333, #8abdf30d);
+    --meeting-grid-cell-dark: linear-gradient(145deg, #589de74d, #589de71a);
+    --meeting-grid-fill:
+      var(--meeting-grid-cell-light) round(down, 12%, var(--app-grid-step)) 44px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-dark) round(down, 68%, var(--app-grid-step)) 44px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-light) round(down, 91%, var(--app-grid-step)) 88px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-dark) round(down, 34%, var(--app-grid-step)) 132px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-light) round(down, 74%, var(--app-grid-step)) 176px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-dark) round(down, 6%, var(--app-grid-step)) 264px / var(--meeting-grid-cell-size) no-repeat,
+      var(--meeting-grid-cell-light) round(down, 57%, var(--app-grid-step)) 308px / var(--meeting-grid-cell-size) no-repeat;
+  }
+}
 .meeting-workspace {
   --workspace-shadow: 0 14px 34px -25px #18487f69;
 }
