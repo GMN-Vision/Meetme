@@ -35,10 +35,11 @@ html[data-theme='light'] .meeting-start-card {
   mask-image: linear-gradient(115deg, transparent 40%, #000);
 }
 html[data-theme='light'] .meeting-start-card::before {
+  mask-image: none;
   background: radial-gradient(circle at 87% 20%,
-    transparent 4.75rem, #629ac242 4.75rem 4.8125rem,
-    transparent 4.8125rem 7.25rem, #629ac238 7.25rem 7.3125rem,
-    transparent 7.3125rem 9.75rem, #629ac230 9.75rem 9.8125rem,
+    transparent 4.75rem, #3b729866 4.75rem 4.8125rem,
+    transparent 4.8125rem 7.25rem, #3b729859 7.25rem 7.3125rem,
+    transparent 7.3125rem 9.75rem, #3b72984d 9.75rem 9.8125rem,
     transparent 9.8125rem);
 }
 .workspace-action, .workspace-card {
