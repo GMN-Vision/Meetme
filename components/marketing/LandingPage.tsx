@@ -133,12 +133,12 @@ export function LandingPage() {
               <p className="mt-5 max-w-lg text-base leading-7 text-[var(--palette-text)] sm:text-lg">
                 Video meetings, recordings, and everything in between. Bring your people together with Melanam, right in your browser.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <HoverBorderGradient as={Link} href={startHref} className="w-full !min-h-12 !px-6 !text-sm sm:w-auto">
+              <div className="mt-8 flex flex-wrap items-center gap-2 sm:gap-3">
+                <HoverBorderGradient as={Link} href={startHref} className="!min-h-12 !px-4 !text-sm sm:!px-6">
                   {startLabel}
                   <ArrowRight className="h-4 w-4" />
                 </HoverBorderGradient>
-                <button type="button" onClick={() => setJoinOpen(true)} className="mkt-btn mkt-btn--light">
+                <button type="button" onClick={() => setJoinOpen(true)} className="mkt-btn mkt-btn--light max-sm:!px-4">
                   <Link2 className="h-4 w-4" />
                   Join a meeting
                 </button>
@@ -208,12 +208,12 @@ export function LandingPage() {
           <div className="mkt-cta mx-auto max-w-6xl rounded-2xl px-6 py-12 text-center sm:px-12 sm:py-14">
             <h2 className="text-2xl font-bold text-[var(--palette-text)] sm:text-3xl">Start a meeting your team can follow.</h2>
             <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[var(--palette-muted)]">Create a room in seconds, invite people with one link, and keep the notes.</p>
-            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <HoverBorderGradient as={Link} href={startHref} className="w-full !min-h-12 !px-6 !text-sm sm:w-auto">
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+              <HoverBorderGradient as={Link} href={startHref} className="!min-h-12 !px-4 !text-sm sm:!px-6">
                 {startLabel}
                 <ArrowRight className="h-4 w-4" />
               </HoverBorderGradient>
-              <Link href="/pricing" className="mkt-btn mkt-btn--navy w-full sm:w-auto">See plans</Link>
+              <Link href="/pricing" className="mkt-btn mkt-btn--navy max-sm:!px-4">See plans</Link>
             </div>
             <p className="mt-5 text-xs text-[var(--palette-muted)]">No credit card required. Just your email.</p>
           </div>

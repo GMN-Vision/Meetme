@@ -219,6 +219,7 @@ html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-a
 
 @media (max-width: 639px) {
   .mkt-page { --landing-grid-step: 32px; }
+  .mkt-page .plan-card :is(a.button-primary, a.button-secondary) { width: fit-content; max-width: 100%; }
   .mkt-hero-grid { mask-image: linear-gradient(163deg, #0008 1%, #0002 43%, #000 93%); }
   .mkt-grid-cell:nth-of-type(7) { --row: 14; }
   .mkt-grid-cell:nth-of-type(8) { --row: 19; }
