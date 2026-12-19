@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -342,7 +343,7 @@ function CompactRecordingHistory() {
       </div>
 
       {loading ? (
-        <p className="mt-2 text-sm text-zinc-400">Loading history...</p>
+        <LoadingRows label="Loading meeting history" className="mt-3" />
       ) : meetings.length === 0 ? (
         <p className="mt-2 text-sm text-zinc-400">No downloaded recordings yet.</p>
       ) : (

@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlignLeft, Download, FileText, Search, Share2, Sparkles, Users } from 'lucide-react';
 import { downloadTranscript, formatTranscriptTimestamp } from '@/lib/transcript-download';
@@ -122,7 +123,7 @@ export function TranscriptLibrary() {
     } finally { setPending(''); }
   };
 
-  if (loading) return <p role="status" className="py-12 text-zinc-400">Loading transcripts…</p>;
+  if (loading && !transcripts.length) return <LoadingRows label="Loading transcripts" />;
 
   return <section aria-label="Meeting transcripts" className="space-y-4">
     {loadError && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-400/30 p-4 text-sm text-red-200">
@@ -137,7 +138,7 @@ export function TranscriptLibrary() {
     </div>}
     {selected && <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <nav aria-label="Choose a transcript" className="flex gap-2 overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-950/40 p-2 lg:max-h-[72vh] lg:flex-col lg:overflow-y-auto">
-        {transcripts.map(item => <button key={item.meetingId} type="button" disabled={Boolean(pending)} aria-current={selected.meetingId === item.meetingId ? 'true' : undefined} onClick={() => chooseTranscript(item.meetingId)} className="flex min-w-52 gap-3 rounded-xl px-3 py-3 text-left text-zinc-300 hover:bg-zinc-800 aria-[current=true]:bg-sky-400/10 aria-[current=true]:text-sky-100 lg:min-w-0">
+        {transcripts.map(item => <button key={item.meetingId} type="button" disabled={Boolean(pending)} aria-current={selected.meetingId === item.meetingId ? 'true' : undefined} onClick={() => chooseTranscript(item.meetingId)} className="flex min-w-52 gap-3 rounded-xl px-3 py-3 text-left workspace-quiet-action aria-[current=true]:bg-[var(--palette-raised)] aria-[current=true]:text-[var(--palette-accent)] lg:min-w-0">
           <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-zinc-400">{transcriptDate(item.completedAt || item.updatedAt)}</span></span>
         </button>)}

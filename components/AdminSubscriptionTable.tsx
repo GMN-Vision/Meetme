@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { BILLING_PLANS, getPlanPrice, type BillingCycle, type PlanKey } from '@/lib/billing-plans';
 
@@ -165,7 +166,7 @@ export default function AdminSubscriptionTable() {
   return <div className="space-y-5">
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-400/10 p-4 text-sm text-red-200"><span>{error}</span>{!subscriptions.length && <button className="underline" onClick={() => void fetchSubscriptions()}>Retry</button>}</div>}
     {notice && <p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-200">{notice}</p>}
-    {loading ? <p role="status" className="text-sm text-zinc-400">Loading memberships…</p> : <>
+    {loading ? <LoadingRows label="Loading memberships" /> : <>
       <div className="flex flex-wrap gap-3">
         <input aria-label="Search memberships" className="input-modern min-w-0 basis-full sm:flex-1" placeholder="Search member name or email" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Filter memberships" className="px-3 py-2 text-sm" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All members ({subscriptions.length})</option><option value="active">Active memberships</option><option value="unselected">No plan selected</option></select>

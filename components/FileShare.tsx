@@ -1,4 +1,5 @@
 "use client"
+import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react'
 import { readApiResponse } from '@/lib/api-response'
 import { Download, Upload, Trash2, FileText, Music2, Video, Image as ImageIcon, Presentation, ExternalLink } from 'lucide-react'
@@ -330,6 +331,7 @@ export default function FileShare({
           </li>
         })}
       </ul>
+      {!snapshot && loadingList && !syncNotice && <div role="status" aria-label="Loading shared files"><Skeleton className="h-12 w-full" /></div>}
       {snapshot && !files.length && !syncNotice && <p className="text-xs text-zinc-400">No files shared yet.</p>}
       <details className="mt-3 text-xs text-zinc-400">
         <summary className="cursor-pointer py-1 hover:text-zinc-200">Upload allowance</summary>

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingRows } from '@/components/ui/skeleton';
 import Script from 'next/script';
 import { BillingToggle, CurrencySelector, PlanCards } from '@/components/marketing/PlanCards';
 import type { BillingPlan } from '@/lib/billing-plans';
@@ -271,9 +272,10 @@ export default function PricingPage() {
           <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">Simple, transparent pricing.</h1>
           <p className="mx-auto mb-8 mt-5 max-w-2xl text-zinc-400">Start free with recordings and 10 minutes of subtitles per meeting. Upgrade for longer meetings and AI notes.</p>
           <BillingToggle cycle={cycle} onChange={setCycle} /><CurrencySelector currency={currency} onChange={setCurrency} />
-          {loadingMembership && <p role="status" className="mt-4 text-sm text-zinc-400">Loading your plan…</p>}
+
         </header>
         {message && <div role="status" className={'mb-8 rounded-xl border p-4 text-sm ' + (message.type === 'error' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300')}>{message.text}</div>}
+        {loadingMembership && !membership && <LoadingRows label="Loading your plan" className="mb-10" />}
         {membership && <section className="mb-10 rounded-2xl border border-zinc-700 bg-zinc-900 p-6" aria-labelledby="my-plan-title">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div><p className="section-kicker">Your account</p><h2 id="my-plan-title" className="mt-2 text-2xl font-semibold text-white">{BILLING_PLANS.find(plan => plan.key === membership.plan)?.title || 'Membership'} plan</h2><p className="mt-1 text-sm text-zinc-400">{membership.cancelAtPeriodEnd ? 'Cancellation scheduled' : membership.active ? 'Active' : membership.status}</p></div>

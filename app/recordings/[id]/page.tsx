@@ -1,5 +1,6 @@
 'use client';
 
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import TaskList from '@/components/TaskList';
@@ -52,7 +53,7 @@ export default function RecordingPage() {
   }, [id, router]);
 
   if (loading) {
-    return <div className="p-6 text-sm font-medium text-zinc-400">Loading meeting brief...</div>;
+    return <PageSkeleton label="Loading recording and meeting brief" kind="recording" />;
   }
 
   if (!meeting) {

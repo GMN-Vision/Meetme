@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { RoomStageSkeleton } from '@/components/ui/skeleton';
 import { resolveMeetingAiHttpUrl } from '@/lib/meeting-ai-client';
 import { getJitsiFeatureConfig, getJitsiToolbarButtons } from '@/lib/jitsi-features';
 import { useEffect, useRef, useState } from 'react';
@@ -581,16 +582,7 @@ export function JitsiMeeting({
       />
 
       {(scriptLoading || loading) && (
-        <div className="absolute inset-0 z-20 w-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
-          <div className="text-center">
-            <div className="inline-block">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mb-4"></div>
-            </div>
-            <p className="text-zinc-300">
-              {scriptLoading ? 'Loading video service...' : 'Joining meeting...'}
-            </p>
-          </div>
-        </div>
+        <RoomStageSkeleton className="absolute inset-0 z-20" label={scriptLoading ? 'Loading video service…' : 'Joining meeting…'} />
       )}
     </div>
   );

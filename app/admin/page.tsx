@@ -264,7 +264,7 @@ export default function AdminDashboard() {
 
   if (status === 'loading' || loading) {
     return (
-      <div className="page-shell-wide space-y-10">
+      <div role="status" aria-label="Loading administration" className="page-shell-wide space-y-10">
         <section className="relative overflow-hidden rounded-[2.75rem] border border-zinc-800 bg-zinc-900/75 p-6 shadow-xl backdrop-blur sm:p-10">
           <Skeleton className="h-3 w-28" />
           <Skeleton className="mt-4 h-12 w-full max-w-2xl" />

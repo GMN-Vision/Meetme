@@ -1,5 +1,6 @@
 'use client';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { readApiResponse } from '@/lib/api-response';
@@ -329,9 +330,10 @@ export default function PresentPage() {
         )}
 
         {loading && (
-          <p role="status" className="absolute z-10 rounded-lg bg-zinc-900 p-4">
-            Preparing document...
-          </p>
+          <div role="status" aria-label="Preparing document" className="loading-card absolute z-10 grid max-w-[min(28rem,85vw)] gap-3">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="aspect-[4/3] w-full" />
+          </div>
         )}
 
         {!loading && error && (

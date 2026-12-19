@@ -6,7 +6,7 @@ import { CaptionOverlay } from '../../../components/CaptionOverlay';
 import AIResultsDisplay from '../../../components/AIResultsDisplay';
 import TaskList from '../../../components/TaskList';
 import Polls from '../../../components/Polls';
-import { Loader } from '../../../components/Loader';
+import { RoomSkeleton, RoomStageSkeleton } from '@/components/ui/skeleton';
 import { JitsiMeeting } from '../../../components/JitsiMeeting';
 import { useSession } from 'next-auth/react';
 import { normalizeJitsiRoomName } from '../../../lib/jitsi-room';
@@ -795,20 +795,20 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   );
 
   if ((status === 'loading' && !meeting) || !nameReady) {
-    return <>{navigation}<Loader /></>;
+    return <>{navigation}<RoomSkeleton /></>;
   }
 
   if (meetingError) {
     const errorScreen = (
-      <div className="meeting-room min-h-screen flex items-center justify-center bg-[var(--app-bg)]">
+      <div className="meeting-room room-page flex min-h-[50dvh] items-center justify-center">
         <div className="text-center">
-          <p className="text-red-400 text-lg mb-2">{meetingError}</p>
+          <p role="alert" className="text-red-400 text-lg mb-2">{meetingError}</p>
           <p className="text-zinc-400 text-sm mb-4">
             Meeting ID: {meetingId}
           </p>
           <button
             onClick={() => router.push(fallbackRoute)}
-            className="px-4 py-2 bg-zinc-700 text-white rounded-lg hover:bg-zinc-700 transition"
+            className="button-secondary"
           >
             Go Back
           </button>
@@ -819,7 +819,11 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
   }
 
   const room = (
-    <div className="meeting-room mx-auto w-full max-w-[110rem] px-3 pt-6 text-zinc-100 sm:px-5">
+    <div className="meeting-room room-page">
+      <header className="room-heading">
+        <h1>{meeting?.title?.trim() || 'Meeting room'}</h1>
+        {meeting && <p className="mt-1 break-all text-xs text-[var(--palette-muted)]">Room code <span className="font-semibold">{meetingId}</span></p>}
+      </header>
       {!userEmail && <p className="mb-3 text-sm text-zinc-300">To receive shared recordings in your recordings, <a className="text-zinc-300 underline" href={`/sign-in?callbackUrl=${encodeURIComponent(`/room/${meetingId}`)}`}>sign in and rejoin</a> before the host ends the meeting.</p>}
       <JitsiPresentationControls
         key={meetingId}
@@ -849,11 +853,11 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
       {showRecordingControl && (recordingFailure || recordingUnavailable) && (
         <p role="status" className="mb-2 text-xs text-amber-300">{recordingUnavailable || recordingFailure}</p>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,19rem)]">
+      <div className="room-grid">
         <aside id="room-video-playlist" aria-label="Video playlist sidebar" className={`${isPlaylistOpen ? 'block' : 'hidden'} order-3 min-w-0 xl:order-none xl:block`}>
           <VideoPlaylistPanel meetingId={meetingId} addedBy={userEmail || guestName} isHost={isMeetingHost} className="room-glass-panel room-side-scroll" onClose={() => setIsPlaylistOpen(false)} />
         </aside>
-      <div className="meeting-stage relative order-1 h-[clamp(24rem,68dvh,40rem)] min-w-0 w-full overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 shadow-[0_24px_70px_rgba(0,0,0,.35)] xl:order-none">
+      <div className="meeting-stage room-stage relative order-1 min-w-0 w-full overflow-hidden xl:order-none">
         <div
           ref={handleVideoStageRef}
           className="relative h-full w-full overflow-hidden bg-zinc-950"
@@ -891,9 +895,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
               />
             </>
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-sm font-semibold text-zinc-300">
-              Preparing meeting...
-            </div>
+            <RoomStageSkeleton label="Preparing meeting…" />
           )}
         </div>
         {durationNotice && (
@@ -950,8 +952,8 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
         )}
       </div>
         <div className="order-2 grid grid-cols-2 gap-2 xl:hidden">
-          <button type="button" onClick={() => { setIsPlaylistOpen(open => !open); setIsFilesOpen(false); }} aria-expanded={isPlaylistOpen} aria-controls="room-video-playlist" className={`button-secondary min-w-0 gap-2 px-2 text-xs ${isPlaylistOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><ListVideo className="h-4 w-4 shrink-0" /> Video playlist</button>
-          <button type="button" onClick={() => { setIsFilesOpen(open => !open); setIsPlaylistOpen(false); }} aria-expanded={isFilesOpen} aria-controls="room-shared-files" className={`button-secondary relative min-w-0 gap-2 px-2 text-xs ${isFilesOpen ? 'border-zinc-500 bg-zinc-800 text-white' : 'border-zinc-700 bg-zinc-900/75'}`}><Files className="h-4 w-4 shrink-0" /> Share File{unreadFiles > 0 && !isFilesOpen && <span aria-label={`${unreadFiles} unread shared files`} className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-400" />}</button>
+          <button type="button" onClick={() => { setIsPlaylistOpen(open => !open); setIsFilesOpen(false); }} aria-expanded={isPlaylistOpen} aria-controls="room-video-playlist" className="button-secondary room-drawer-toggle min-w-0 gap-2 !px-2 !text-xs"><ListVideo className="h-4 w-4 shrink-0" /> Video playlist</button>
+          <button type="button" onClick={() => { setIsFilesOpen(open => !open); setIsPlaylistOpen(false); }} aria-expanded={isFilesOpen} aria-controls="room-shared-files" className="button-secondary room-drawer-toggle relative min-w-0 gap-2 !px-2 !text-xs"><Files className="h-4 w-4 shrink-0" /> Share File{unreadFiles > 0 && !isFilesOpen && <span aria-label={`${unreadFiles} unread shared files`} className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-400" />}</button>
         </div>
         <aside id="room-shared-files" aria-label="Share File sidebar" className={`${isFilesOpen ? 'block' : 'hidden'} order-4 min-w-0 xl:order-none xl:block`}>
           <FileShare api={jitsiApi} meetingId={meetingId} presentationEnabled participantKey={participantKey} noteOwner={userEmail || guestName} isHost={isMeetingHost} filesOpen={isFilesOpen} onUnreadChange={setUnreadFiles} title="Share File" showHeader={false} className="room-glass-panel room-side-scroll" />

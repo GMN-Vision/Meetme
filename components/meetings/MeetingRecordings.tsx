@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRows } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Play, Share2, Video, Trash2 } from 'lucide-react';
 
@@ -59,7 +60,8 @@ export function MeetingRecordings() {
       <p className="mt-2 text-sm text-zinc-400">Your recordings and meetings shared with you. Hosts decide when to share with their recent meeting group.</p>
       {quota && <p className="mt-2 text-xs text-zinc-300">{quota.plan}: {Math.ceil(quota.usedSeconds / 60)} / {quota.limits.monthlyMinutes} recording minutes used this month · {(quota.storedBytes / 1024 ** 3).toFixed(1)} / {quota.limits.storageGb} GB · {quota.limits.retentionDays}-day retention. Usage updates after processing; minutes reset monthly in UTC.</p>}
       {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
-      {!recordings.length && <p className="mt-4 text-sm text-zinc-400">{loaded ? 'Recordings you start appear here. Watch and download once processing finishes. Recordings shared by a host also appear here.' : 'Loading recordings...'}</p>}
+      {!loaded && !error && <LoadingRows label="Loading recordings" className="mt-4" />}
+      {loaded && !recordings.length && <p className="mt-4 text-sm text-zinc-400">Recordings you start appear here. Watch and download once processing finishes. Recordings shared by a host also appear here.</p>}
       <div className="mt-4 grid gap-3">
         {recordings.map(recording => {
           const ready = recording.status === 'ready' && Boolean(recording.expiresAt && Date.parse(recording.expiresAt) > Date.now());

@@ -231,11 +231,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
   ];
 
   const navActionButtonClass =
-    'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent bg-transparent px-0 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white lg:w-auto lg:px-3';
-  const copyInviteHoverClass =
-    'hover:border-[#d4d4d8] hover:text-[#d4d4d8]';
-  const whiteboardHoverClass =
-    'hover:border-[#f2b84b] hover:text-[#f2b84b]';
+    'room-toolbar-action inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent bg-transparent px-0 text-sm font-medium text-[var(--palette-muted)] lg:w-auto lg:px-3';
   const livestreamHoverClass =
     'hover:border-[#ef6b73] hover:text-[#ef6b73]';
 
@@ -274,13 +270,14 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
             )}
 
             {pathname?.startsWith('/room/') && (
-              <div className="flex flex-nowrap items-center gap-2">
+              <div className="room-toolbar-tools flex flex-nowrap items-center gap-2">
                 {recording && (
                   <button
                     type="button"
                     onClick={recording.onClick}
                     disabled={recording.disabled}
                     aria-label={recording.label}
+                    aria-pressed={recording.active}
                     title={recording.label}
                     className={`${navActionButtonClass} ${recording.active ? 'border-rose-500/50 text-rose-300' : 'hover:border-rose-500/50 hover:text-rose-300'} disabled:opacity-50`}
                   >
@@ -290,7 +287,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
                 )}
                 <button
                   onClick={handleCopyInvite}
-                  className={`${navActionButtonClass} ${copyInviteHoverClass}`}
+                  className={navActionButtonClass}
                   aria-label="Copy invite link"
                   title="Copy invite link"
                 >
@@ -301,14 +298,14 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
                   <AudioCapture
                     meetingId={roomMeetingId}
                     className="flex flex-col gap-2"
-                    buttonClassName={`${navActionButtonClass} border-zinc-800 bg-zinc-800/80 text-zinc-100 hover:-translate-y-0.5 hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-300 hover:shadow-xl`}
+                    buttonClassName={`${navActionButtonClass} border-[var(--palette-border)] bg-[var(--palette-raised)]`}
                     labelClassName="hidden lg:inline"
                   />
                 ) : (
                   <button
                     type="button"
                     onClick={() => requestPaidFeature('Subtitles', 'pro')}
-                    className={`${navActionButtonClass} border-zinc-800 bg-zinc-800/80 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-300`}
+                    className={`${navActionButtonClass} border-[var(--palette-border)] bg-[var(--palette-raised)]`}
                     aria-label="Sign in to turn on subtitles"
                     title="Sign in to turn on subtitles"
                   >
@@ -345,11 +342,8 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
                       setIsWhiteboardOpen(true);
                     }
                   }}
-                  className={`${navActionButtonClass} ${
-                    isWhiteboardOpen
-                      ? 'border-amber-200 bg-amber-50/85 text-amber-950 shadow-xl'
-                      : whiteboardHoverClass
-                  }`}
+                  className={navActionButtonClass}
+                  aria-pressed={isWhiteboardOpen}
                   aria-label={isWhiteboardOpen ? 'Close whiteboard' : 'Open whiteboard'}
                   title={isWhiteboardOpen ? 'Close whiteboard' : 'Open whiteboard'}
                 >
@@ -360,7 +354,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="room-toolbar-account flex shrink-0 items-center gap-2 sm:gap-2.5">
             {isRoomPage && isLoggedIn && <HostApprovalNotifications meetingId={roomMeetingId} />}
             {/* <ThemeToggle /> */}
             {isLoggedIn ? (

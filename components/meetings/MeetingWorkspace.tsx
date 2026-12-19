@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkspaceLoading } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -46,15 +47,14 @@ export function MeetingWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="meeting-workspace mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-      <header className="mb-7 flex items-start justify-between gap-3">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 sm:mb-8">
         <div>
-          <p className="section-kicker mb-2 !text-[10px] sm:!text-xs">Your workspace</p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">{pathname.endsWith('/transcripts') ? 'Transcripts' : pathname.endsWith('/recordings') ? 'Your moments, saved.' : pathname.endsWith('/notes') ? 'Meeting notes' : 'Let’s meet.'}</h1>
+          <h1 className="workspace-heading text-3xl font-extrabold sm:text-4xl">{pathname.endsWith('/transcripts') ? 'Transcripts' : pathname.endsWith('/recordings') ? 'Your moments, saved.' : pathname.endsWith('/notes') ? 'Meeting notes' : 'Let’s meet.'}</h1>
           <p className="mt-2 text-sm text-zinc-400">{pathname.endsWith('/transcripts') ? 'Read, search, or share meeting transcripts and open their summaries.' : pathname.endsWith('/recordings') ? 'Revisit your recordings and the moments that matter.' : pathname.endsWith('/notes') ? 'Review summaries, decisions, and action items.' : 'Good conversations start here.'}</p>
         </div>
-        <Link href="/pricing" className="mt-1 shrink-0 rounded-full border border-zinc-800 px-3 py-2 text-xs text-[var(--palette-muted)] transition hover:bg-[var(--palette-raised)] hover:text-[var(--palette-accent)] sm:px-4 sm:text-sm">Manage plan</Link>
+        <Link href="/pricing" className="button-secondary shrink-0 !px-4">Manage plan</Link>
       </header>
-      <nav aria-label="Meeting navigation" className="mb-7 grid grid-cols-3 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-1.5 sm:mb-8 sm:flex sm:w-fit">
+      <nav aria-label="Meeting navigation" className="workspace-nav mb-7 grid grid-cols-3 gap-1 rounded-2xl p-1.5 sm:mb-8 sm:flex sm:w-fit">
         {navigation.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
             className={`inline-flex min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-3 text-xs font-medium transition sm:flex-row sm:gap-2 sm:px-5 sm:text-sm ${pathname === href ? 'bg-[var(--palette-raised)] text-[var(--palette-accent)]' : 'text-[var(--palette-muted)] hover:bg-[var(--palette-raised)] hover:text-[var(--palette-accent)]'}`}>
@@ -64,7 +64,7 @@ export function MeetingWorkspace({ children }: { children: React.ReactNode }) {
       </nav>
       {error ? <div role="alert" className="rounded-xl border border-red-400/30 p-5 text-red-200">
         <p>{error}</p><button onClick={() => setAttempt(value => value + 1)} className="mt-3 underline">Try again</button>
-      </div> : ready ? <main>{children}</main> : <p role="status" className="py-12 text-zinc-400">Preparing your meetings…</p>}
+      </div> : ready ? <main>{children}</main> : <WorkspaceLoading />}
     </div>
   );
 }
