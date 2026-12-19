@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, FileText, FolderOpen, Globe2, ListVideo, Pause, PencilLine, Play, Subtitles, Video } from 'lucide-react';
 
@@ -51,22 +50,26 @@ function Preview({ index }: { index: number }) {
 
 export function FeatureCarousel() {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const activeRef = useRef(0);
-  const pointerStart = useRef<number | null>(null);
-  const [active, setActive] = useState(0);
-  const [direction, setDirection] = useState(1);
+  const pointerStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [{ active, direction }, setSlide] = useState({ active: 0, direction: 1 });
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [interacting, setInteracting] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const count = FEATURES.length;
+  const sideCount = Math.floor(count / 2);
+  const autoPlay = playing && !reducedMotion && !interacting && !hovering && !focused;
 
-  const goTo = useCallback((index: number) => {
-    const next = (index + FEATURES.length) % FEATURES.length;
-    if (next === activeRef.current) return;
-    setDirection(index > activeRef.current ? 1 : -1);
-    activeRef.current = next;
-    setActive(next);
-  }, []);
+  const step = useCallback((direction: number) => {
+    setSlide(({ active }) => ({ active: (active + direction + count) % count, direction }));
+  }, [count]);
+
+  function endSwipe() {
+    pointerStart.current = null;
+    setInteracting(false);
+  }
 
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,41 +83,79 @@ export function FeatureCarousel() {
   }, []);
 
   useEffect(() => {
-    if (!playing || !visible || interacting) return;
-    const timer = window.setInterval(() => { if (!document.hidden) goTo(activeRef.current + 1); }, 3500);
+    if (!autoPlay || !visible) return;
+    const timer = window.setInterval(() => { if (!document.hidden) step(1); }, 4500);
     return () => window.clearInterval(timer);
-  }, [active, playing, visible, interacting, goTo]);
+  }, [active, autoPlay, visible, step]);
 
   return <section id="features" className="feature-section mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12" aria-labelledby="features-title">
     <p className="feature-eyebrow">Everything your meeting needs</p>
     <h2 id="features-title">More than a video call.</h2>
     <p className="feature-intro">Create, share, watch and follow along. All in the same room.</p>
     <div className="feature-carousel" role="region" aria-roledescription="carousel" aria-label="Meeting features">
-      <div ref={viewportRef} id="feature-slides" className="feature-viewport" tabIndex={0} aria-label="Feature slides. Use left and right arrow keys to browse." onPointerDown={event => {
-        pointerStart.current = event.clientX;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setInteracting(true);
-      }} onPointerUp={event => {
-        const distance = event.clientX - (pointerStart.current ?? event.clientX);
-        if (Math.abs(distance) > 50) goTo(active + (distance < 0 ? 1 : -1));
-        pointerStart.current = null;
-        setInteracting(false);
-      }} onPointerCancel={() => { pointerStart.current = null; setInteracting(false); }} onKeyDown={event => {
-        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); goTo(active + (event.key === 'ArrowRight' ? 1 : -1)); }
-      }}>
+      <div
+        ref={viewportRef}
+        id="feature-slides"
+        className="feature-viewport"
+        tabIndex={0}
+        aria-label="Feature slides. Use left and right arrow keys to browse."
+        onPointerEnter={event => { if (event.pointerType === 'mouse') setHovering(true); }}
+        onPointerLeave={event => { if (event.pointerType === 'mouse') setHovering(false); }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          pointerStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setInteracting(true);
+        }}
+        onPointerUp={event => {
+          const start = pointerStart.current;
+          if (!start || start.id !== event.pointerId) return;
+          const distance = event.clientX - start.x;
+          if (Math.abs(distance) > Math.max(44, Math.abs(event.clientY - start.y))) {
+            step(distance < 0 ? 1 : -1);
+          }
+          endSwipe();
+        }}
+        onLostPointerCapture={event => {
+          if (pointerStart.current?.id === event.pointerId) endSwipe();
+        }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            event.preventDefault();
+            step(event.key === 'ArrowRight' ? 1 : -1);
+          }
+        }}
+      >
         <div className="feature-track">
-
-        {FEATURES.map((feature, index) => <motion.article key={feature.name} initial={false} animate={active === index ? 'visible' : 'hidden'} variants={{ visible: { opacity: 1, x: 0, visibility: 'visible' }, hidden: { opacity: 0, x: reducedMotion ? 0 : direction * -32, transitionEnd: { visibility: 'hidden' } } }} transition={{ duration: reducedMotion ? 0 : .4, ease: [.22, 1, .36, 1] }} style={{ pointerEvents: active === index ? 'auto' : 'none' }} id={index === 3 ? 'captions' : undefined} className="feature-slide" role="group" aria-hidden={active !== index} aria-roledescription="slide" aria-label={`${index + 1} of ${FEATURES.length}: ${feature.name}`}>
-          <div className="feature-copy"><span className="feature-icon"><feature.icon size={28} /></span><p className="feature-eyebrow">{feature.name}</p><h3>{feature.title}</h3><p className="feature-description">{feature.description}</p><ul>{feature.points.map(point => <li key={point}><Check size={19} /><span>{point}</span></li>)}</ul><span className="feature-badge">{feature.badge}</span></div>
-          <Preview index={index} />
-        </motion.article>)}
-
+          {FEATURES.map((feature, index) => {
+            const offset = (index - active + sideCount + count) % count - sideCount;
+            // The furthest card can wrap while it is outside the viewport.
+            const wraps = offset === direction * sideCount;
+            return (
+              <article
+                key={feature.name}
+                id={index === 3 ? 'captions' : undefined}
+                className="feature-slide"
+                data-offset={offset}
+                data-wrap={wraps}
+                role="group"
+                aria-hidden={offset !== 0}
+                aria-roledescription="slide"
+                aria-label={`${index + 1} of ${count}: ${feature.name}`}
+              >
+                <div className="feature-copy"><span className="feature-icon"><feature.icon size={28} /></span><p className="feature-eyebrow">{feature.name}</p><h3>{feature.title}</h3><p className="feature-description">{feature.description}</p><ul>{feature.points.map(point => <li key={point}><Check size={19} /><span>{point}</span></li>)}</ul><span className="feature-badge">{feature.badge}</span></div>
+                <Preview index={index} />
+              </article>
+            );
+          })}
         </div>
       </div>
       <div className="feature-controls">
         <button type="button" className="feature-playback" onClick={() => setPlaying(value => !value)} aria-label={playing ? 'Pause automatic sliding' : 'Start automatic sliding'}>{playing ? <Pause size={17} /> : <Play size={17} />}<span>{playing ? 'Auto sliding' : 'Paused'}</span></button>
-        <span className="feature-counter" aria-live={playing ? 'off' : 'polite'}>{String(active + 1).padStart(2, '0')} <span>/ {String(FEATURES.length).padStart(2, '0')}</span></span>
-        <div className="feature-arrows"><button type="button" onClick={() => goTo(active - 1)} aria-label="Previous feature"><ChevronLeft size={22} /></button><button type="button" onClick={() => goTo(active + 1)} aria-label="Next feature"><ChevronRight size={22} /></button></div>
+        <span className="feature-counter" aria-live={autoPlay ? 'off' : 'polite'} aria-atomic="true">{String(active + 1).padStart(2, '0')} <span>/ {String(count).padStart(2, '0')}</span><span className="sr-only"> {FEATURES[active].name}</span></span>
+        <div className="feature-arrows"><button type="button" onClick={() => step(-1)} aria-label="Previous feature"><ChevronLeft size={22} /></button><button type="button" onClick={() => step(1)} aria-label="Next feature"><ChevronRight size={22} /></button></div>
       </div>
     </div>
   </section>;
