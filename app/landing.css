@@ -34,72 +34,95 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 }
 
 .mkt-page {
+  --landing-grid-step: 44px;
+  --landing-grid-line: #23629e18;
   isolation: isolate;
-  background: linear-gradient(180deg, #e0f3ff, #f4faff 29%, #e8f4fd 73%, #f8fcff);
-}
-
-.mkt-page::before {
-  content: '';
-  position: fixed;
-  inset: -12%;
-  z-index: -1;
-  pointer-events: none;
   background:
-    radial-gradient(ellipse 39% 64% at 15% 64%, #a3d9ff91, transparent 72%),
-    radial-gradient(ellipse 43% 66% at 90% 50%, #b4e6ffad, transparent 74%);
-  animation: landing-blue-wash 24s ease-in-out infinite alternate;
+    linear-gradient(90deg, #f6fbff00, #f8fcff 27%, #f8fcff 73%, #f6fbff00),
+    repeating-linear-gradient(90deg, var(--landing-grid-line) 0 1px, transparent 1px var(--landing-grid-step)),
+    repeating-linear-gradient(0deg, var(--landing-grid-line) 0 1px, transparent 1px var(--landing-grid-step)),
+    linear-gradient(180deg, #e4f3ff, #f8fcff 90%);
 }
 
 .mkt-hero {
   background:
-    radial-gradient(ellipse at 13% 39%, #f5fbff 0, transparent 55%),
-    radial-gradient(ellipse at 84% 7%, #8bd4fe 0, transparent 65%),
-    linear-gradient(168deg, #ebf8ff 8%, #d8edff 67%, #eef8ff 100%);
+    radial-gradient(ellipse at 79% 42%, #c1e0ff 0%, transparent 61%),
+    linear-gradient(155deg, #f9fcff 26%, #e7f3ff 77%, #f5faff);
 }
 
-.mkt-aurora {
+.mkt-hero-grid {
+  --landing-grid-line: #276bb934;
+  container-type: inline-size;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  mask-image: linear-gradient(#000 0 83%, transparent);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 0 0, #3c75b274 1px, transparent 2px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
+    linear-gradient(90deg, var(--landing-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
+    linear-gradient(var(--landing-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step);
+  mask-image: linear-gradient(112deg, #0005 2%, #0001 29%, #000a 55%, #000 100%);
 }
 
-.mkt-aurora::before,
-.mkt-aurora::after {
-  content: '';
+.mkt-grid-cell {
   position: absolute;
-  border-radius: 48% 52% 55% 45%;
+  top: calc(var(--row) * var(--landing-grid-step));
+  left: var(--column);
+  left: round(down, var(--column), var(--landing-grid-step));
+  width: var(--landing-grid-step);
+  aspect-ratio: 1;
+  background: linear-gradient(145deg, #9ac9fc, #589de72e);
+  box-shadow: inset 0 0 0 1px #4088d533;
+  opacity: .35;
 }
 
-.mkt-aurora::before {
-  inset: -114% -20% 53% -24%;
-  transform: rotate(-13deg) translateY(-1%);
-  background: linear-gradient(165deg, transparent 58%, #d9f5ffcf 81%, #effbffb3 96%);
-  box-shadow: 0 15px 30px -8px #fff9, 0 47px 50px -13px #249deba8, 0 78px 85px -27px #147ee6a1;
-  filter: blur(9px);
-  animation: landing-wave 13s ease-in-out infinite alternate;
+.mkt-grid-cell:nth-of-type(3) { --row: 2; --column: calc(3 * var(--landing-grid-step)); --delay: .15s; }
+.mkt-grid-cell:nth-of-type(4) { --row: 3; --column: 49%; --delay: .4s; }
+.mkt-grid-cell:nth-of-type(5) { --row: 2; --column: 76%; --delay: .85s; }
+.mkt-grid-cell:nth-of-type(6) { --row: 3; --column: 89%; --delay: 1.25s; }
+.mkt-grid-cell:nth-of-type(7) { --row: 9; --column: var(--landing-grid-step); --delay: 1.55s; }
+.mkt-grid-cell:nth-of-type(8) { --row: 11; --column: 82%; --delay: 1.9s; }
+
+.mkt-grid-trace {
+  position: absolute;
+  top: calc(3 * var(--landing-grid-step));
+  left: 0;
+  width: calc(5 * var(--landing-grid-step));
+  height: 2px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #397fc9 78%, #71b9e8);
 }
 
-.mkt-aurora::after {
-  inset: 77% -28% -111% -16%;
-  transform: rotate(-15deg) translate3d(3%, 0, 0);
-  background: linear-gradient(162deg, #f7fcffd9, #d5f1ff9e 31%, transparent 52%);
-  box-shadow: 0 -11px 24px #fff9, 0 -31px 42px #60bcff75, 0 -59px 62px #207de94d;
-  filter: blur(7px);
-  animation: landing-counter-wave 17s ease-in-out infinite alternate;
+.mkt-grid-trace--vertical {
+  top: 0;
+  left: 89%;
+  left: round(down, 89cqw, var(--landing-grid-step));
+  width: 2px;
+  height: calc(4 * var(--landing-grid-step));
+  background: linear-gradient(transparent, #4e96dc 75%, #397fc9);
 }
 
-@keyframes landing-wave {
-  45% { transform: rotate(-9deg) translate3d(3%, 9%, 0); }
-  to { transform: rotate(-15deg) translate3d(-3%, 16%, 0); }
+@media (prefers-reduced-motion: no-preference) {
+  .mkt-grid-cell { animation: landing-grid-cell 2.8s ease-in-out var(--delay) backwards; }
+  .mkt-grid-trace { animation: landing-grid-across 3.8s ease-out; }
+  .mkt-grid-trace--vertical { animation: landing-grid-down 3.8s .75s ease-out; }
 }
 
-@keyframes landing-counter-wave {
-  to { transform: rotate(-8deg) translate3d(-6%, -10%, 0); }
+@keyframes landing-grid-cell {
+  0%, 100% { opacity: .35; }
+  45% { opacity: .95; }
 }
 
-@keyframes landing-blue-wash {
-  to { transform: translate3d(7%, -6%, 0) scale(1.12); }
+@keyframes landing-grid-across {
+  from { transform: translateX(-100%); opacity: 0; }
+  26%, 72% { opacity: .8; }
+  to { transform: translateX(91vw); opacity: 0; }
+}
+
+@keyframes landing-grid-down {
+  from { transform: translateY(-100%); opacity: 0; }
+  26%, 72% { opacity: .75; }
+  to { transform: translateY(58vh); opacity: 0; }
 }
 
 .mkt-hero-label { background: #ffffffb8; border-color: #cbdfee; color: var(--palette-accent); }
@@ -195,10 +218,12 @@ html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-a
 .mkt-page .mkt-faq summary:focus-visible { outline-offset: -3px; }
 
 @media (max-width: 639px) {
-  .mkt-aurora::before { inset: -92% -64% 46% -36%; }
-  .mkt-aurora::after { inset: 70% -68% -52% -24%; }
+  .mkt-page { --landing-grid-step: 32px; }
+  .mkt-hero-grid { mask-image: linear-gradient(163deg, #0008 1%, #0002 43%, #000 93%); }
+  .mkt-grid-cell:nth-of-type(7) { --row: 14; }
+  .mkt-grid-cell:nth-of-type(8) { --row: 19; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mkt-page::before, .mkt-aurora::before, .mkt-aurora::after, .mkt-window, .mkt-audio-level i, .mkt-page .border-beam { animation: none; }
+  .mkt-window, .mkt-audio-level i, .mkt-page .border-beam { animation: none; }
 }
