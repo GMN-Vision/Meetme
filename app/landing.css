@@ -12,6 +12,17 @@ html[data-theme]:has(.mkt-page) .brand-logo-dark { display: none; }
 html[data-theme]:has(.mkt-page) .brand-logo-light { display: block; }
 html[data-theme]:has(.mkt-page) ::selection { background: #bce7ff; color: var(--palette-text); }
 
+html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) {
+  background: #ffffffeb;
+  border-color: #d8e7f2;
+  box-shadow: 0 12px 40px -18px #265d8d42;
+}
+
+html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a, button):not(.button-primary):hover {
+  background-color: var(--palette-raised);
+  color: var(--palette-accent);
+}
+
 .mkt-page {
   --landing-grid-step: 44px;
   --landing-grid-line: #23629e18;

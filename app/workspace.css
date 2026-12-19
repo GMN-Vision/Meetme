@@ -20,31 +20,26 @@
   border-color: var(--palette-border);
   box-shadow: var(--workspace-shadow);
 }
-.meeting-start-card,
-.workspace-action--accent {
-  --palette-text: #f2f8ff;
-  --palette-muted: #c2d8f0;
-  --palette-accent: #aadaff;
-  --palette-raised: #214872;
-  --palette-border: #3e6490;
-  --skeleton-shine: #e8f5ff32;
-}
-html[data-theme] .meeting-start-card {
-  background: radial-gradient(ellipse at 97% 0%, #214975, transparent 72%), #091f3c;
+html[data-theme='light'] .meeting-start-card {
+  background: radial-gradient(ellipse at 92% 16%, #c9e6fb, transparent 65%), #edf7ff;
 }
 .meeting-start-card::before {
   content: '';
   position: absolute;
-  top: -8rem;
-  right: -7rem;
-  width: min(28rem, 86%);
-  aspect-ratio: 1;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  border: 1px solid #9dcfff4d;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2.5rem #0a2a4c45, inset 0 0 0 calc(2.5rem + 1px) #9dcfff4d,
-    inset 0 0 0 5rem #0e305548, inset 0 0 0 calc(5rem + 1px) #b1dbff57;
+  background:
+    linear-gradient(90deg, #225c8820 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(#225c8820 1px, transparent 1px) 0 0 / 32px 32px;
+  mask-image: linear-gradient(115deg, transparent 40%, #000);
+}
+html[data-theme='light'] .meeting-start-card::before {
+  background: radial-gradient(circle at 87% 20%,
+    transparent 4.75rem, #629ac242 4.75rem 4.8125rem,
+    transparent 4.8125rem 7.25rem, #629ac238 7.25rem 7.3125rem,
+    transparent 7.3125rem 9.75rem, #629ac230 9.75rem 9.8125rem,
+    transparent 9.8125rem);
 }
 .workspace-action, .workspace-card {
   border-color: var(--palette-border);
@@ -52,7 +47,6 @@ html[data-theme] .meeting-start-card {
   box-shadow: var(--workspace-shadow);
   transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
-.workspace-action--accent { background: #17395e; }
 .workspace-action-icon {
   background: var(--palette-raised);
   color: var(--palette-accent);
@@ -120,10 +114,6 @@ html[data-theme='light'] .room-page .room-glass-panel {
   .workspace-action:hover, .workspace-card:hover {
     background: var(--palette-base);
     border-color: var(--palette-blue);
-  }
-  .workspace-action--accent:hover {
-    background: #204c77;
-    border-color: var(--palette-accent);
   }
   .workspace-quiet-action:hover:not(:disabled),
   html[data-theme='light'] .room-toolbar-action:hover:not(:disabled),
