@@ -133,9 +133,28 @@ html[data-theme='light'] {
   & :is(.text-amber-200, .text-amber-300):not(.meeting-stage *, .excalidraw *) { color: #87430c; }
   & :is(.app-guide-chat__avatar, .app-guide-chat__icon:hover) { color: var(--palette-accent); }
   & .site-footer { background: var(--palette-raised); border-color: var(--palette-border); }
-  & .site-navigation :is(a, button)[aria-current='page'] { color: var(--palette-accent); background: var(--palette-raised); }
-  & :is(.site-navigation, #mobile-navigation, .site-footer) :is(a, button):not(.button-primary):hover {
+  & :is(.site-navigation, .app-navbar-shell--room, #mobile-navigation) {
+    background: linear-gradient(180deg, #fffffffa, #f5fafff5);
+    border-color: #c3d8eb;
+    box-shadow: 0 10px 28px -18px #17457280, inset 0 1px #fff;
+  }
+  & :is(.site-navigation, #mobile-navigation, .app-navbar-shell--room) :is(a, button):not(.button-primary):focus-visible {
+    outline: 2px solid var(--palette-blue);
+    outline-offset: -2px;
+  }
+  & :is(.site-navigation, #mobile-navigation) :is([aria-current='page'], [aria-expanded='true']) {
+    color: var(--palette-accent);
+    background: #dceefa;
+    box-shadow: inset 0 0 0 1px #bddcf0;
+  }
+  & :is(.site-navigation, #mobile-navigation, .site-footer) :is(a, button):not(.button-primary, .site-brand, [aria-current='page'], [aria-expanded='true']):hover {
     color: var(--palette-accent);
     background-color: var(--palette-raised);
+  }
+  & .app-navbar-shell--room :is(.room-toolbar-action, [aria-controls='profile-menu'])[aria-expanded='true'],
+  & .app-navbar-shell--room .room-toolbar-action[aria-pressed='true'] {
+    color: var(--palette-accent);
+    background: #dceefa;
+    box-shadow: inset 0 0 0 1px #bddcf0;
   }
 }
