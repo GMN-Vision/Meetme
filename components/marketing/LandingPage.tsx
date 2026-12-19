@@ -113,7 +113,6 @@ export function LandingPage() {
     <>
       <div className="mkt-page -mt-[88px] md:-mt-24">
         <section className="mkt-hero relative overflow-hidden px-4 pb-14 pt-28 sm:px-6 sm:pb-20 sm:pt-36">
-          <div className="mkt-hero-grid" aria-hidden="true" />
           <div id="landing-aurora" className="mkt-aurora" data-paused={auroraPaused} aria-hidden="true" />
           <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12">
             <div>

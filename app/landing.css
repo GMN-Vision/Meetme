@@ -34,29 +34,24 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 }
 
 .mkt-page {
-  --landing-grid-step: 44px;
-  --landing-grid-line: #23629e18;
   isolation: isolate;
+  background: linear-gradient(180deg, #e0f3ff, #f4faff 29%, #e8f4fd 73%, #f8fcff);
+}
+
+.mkt-page::before {
+  content: '';
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
   background:
-    linear-gradient(90deg, #f6fbff00, #f8fcff 27%, #f8fcff 73%, #f6fbff00),
-    repeating-linear-gradient(90deg, var(--landing-grid-line) 0 1px, transparent 1px var(--landing-grid-step)),
-    repeating-linear-gradient(0deg, var(--landing-grid-line) 0 1px, transparent 1px var(--landing-grid-step)),
-    linear-gradient(180deg, #e4f3ff, #f8fcff 90%);
+    radial-gradient(ellipse 39% 64% at 15% 64%, #a3d9ff91, transparent 72%),
+    radial-gradient(ellipse 43% 66% at 90% 50%, #b4e6ffad, transparent 72%);
+  animation: landing-blue-wash 24s ease-in-out infinite alternate;
 }
 
 .mkt-hero {
   background: linear-gradient(145deg, #fcfeff 14%, #eaf5ff 65%, #edf5ff);
-}
-
-.mkt-hero-grid {
-  --hero-grid-line: #276bb91c;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, var(--hero-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
-    linear-gradient(var(--hero-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step);
-  mask-image: linear-gradient(110deg, #0004, #0001 40%, #000a 79%, #000);
 }
 
 .mkt-aurora {
@@ -112,6 +107,7 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 @media (prefers-reduced-motion: no-preference) {
   .mkt-aurora::before { animation: landing-aurora-blue 18s ease-in-out infinite alternate; }
   .mkt-aurora::after { animation: landing-aurora-teal 23s ease-in-out infinite alternate; }
+  .mkt-page:has(.mkt-aurora[data-paused='true'])::before,
   .mkt-aurora[data-paused='true']::before,
   .mkt-aurora[data-paused='true']::after { animation-play-state: paused; }
   .mkt-aurora-control { display: grid; }
@@ -123,6 +119,10 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 
 @keyframes landing-aurora-teal {
   to { transform: translate3d(-12%, -8%, 0) rotate(33deg) scale(1.09); opacity: .55; }
+}
+
+@keyframes landing-blue-wash {
+  to { transform: translate3d(7%, -6%, 0) scale(1.12); }
 }
 
 .mkt-hero-label { background: #ffffffb8; border-color: #cbdfee; color: var(--palette-accent); }
@@ -218,13 +218,11 @@ html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-a
 .mkt-page .mkt-faq summary:focus-visible { outline-offset: -3px; }
 
 @media (max-width: 639px) {
-  .mkt-page { --landing-grid-step: 32px; }
-  .mkt-hero-grid { mask-image: linear-gradient(160deg, #0005, #0002 45%, #000b); }
   .mkt-aurora { mask-image: linear-gradient(155deg, #0002 5%, #0008 54%, #000); }
   .mkt-aurora::before { inset: -25% -83% -17% -35%; }
   .mkt-aurora::after { inset: -6% -91% -20% -20%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mkt-window, .mkt-audio-level i, .mkt-page .border-beam { animation: none; }
+  .mkt-page::before, .mkt-window, .mkt-audio-level i, .mkt-page .border-beam { animation: none; }
 }
