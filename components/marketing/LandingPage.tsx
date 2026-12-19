@@ -12,9 +12,7 @@ import {
   MicOff,
   MonitorPlay,
   MessageCircle,
-  Pause,
   PencilLine,
-  Play,
   ShieldCheck,
   Users,
   Video,
@@ -102,7 +100,6 @@ function MeetingWindow() {
 export function LandingPage() {
   const { status } = useSession();
   const [joinOpen, setJoinOpen] = useState(false);
-  const [auroraPaused, setAuroraPaused] = useState(false);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [currency, setCurrency] = useState<DisplayCurrency>('GBP');
   const startHref = status === 'authenticated' ? '/meetings' : '/sign-in';
@@ -113,7 +110,16 @@ export function LandingPage() {
     <>
       <div className="mkt-page -mt-[88px] md:-mt-24">
         <section className="mkt-hero relative overflow-hidden px-4 pb-14 pt-28 sm:px-6 sm:pb-20 sm:pt-36">
-          <div id="landing-aurora" className="mkt-aurora" data-paused={auroraPaused} aria-hidden="true" />
+          <div className="mkt-hero-grid" aria-hidden="true">
+            <span className="mkt-grid-trace" />
+            <span className="mkt-grid-trace mkt-grid-trace--vertical" />
+            <span className="mkt-grid-cell" />
+            <span className="mkt-grid-cell" />
+            <span className="mkt-grid-cell" />
+            <span className="mkt-grid-cell" />
+            <span className="mkt-grid-cell" />
+            <span className="mkt-grid-cell" />
+          </div>
           <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12">
             <div>
               <p className="mkt-hero-label inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] backdrop-blur">
@@ -147,16 +153,6 @@ export function LandingPage() {
 
             <MeetingWindow />
           </div>
-          <button
-            type="button"
-            className="mkt-aurora-control"
-            aria-controls="landing-aurora"
-            aria-label={auroraPaused ? 'Play background animation' : 'Pause background animation'}
-            title={auroraPaused ? 'Play background animation' : 'Pause background animation'}
-            onClick={() => setAuroraPaused(paused => !paused)}
-          >
-            {auroraPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-          </button>
         </section>
 
         <section className="mkt-stats border-y" aria-label="Melanam at a glance">
