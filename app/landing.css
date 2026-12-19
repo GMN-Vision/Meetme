@@ -45,84 +45,84 @@ html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a,
 }
 
 .mkt-hero {
-  background:
-    radial-gradient(ellipse at 79% 42%, #c1e0ff 0%, transparent 61%),
-    linear-gradient(155deg, #f9fcff 26%, #e7f3ff 77%, #f5faff);
+  background: linear-gradient(145deg, #fcfeff 14%, #eaf5ff 65%, #edf5ff);
 }
 
 .mkt-hero-grid {
-  --landing-grid-line: #276bb934;
-  container-type: inline-size;
+  --hero-grid-line: #276bb91c;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  overflow: hidden;
   background:
-    radial-gradient(circle at 0 0, #3c75b274 1px, transparent 2px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
-    linear-gradient(90deg, var(--landing-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
-    linear-gradient(var(--landing-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step);
-  mask-image: linear-gradient(112deg, #0005 2%, #0001 29%, #000a 55%, #000 100%);
+    linear-gradient(90deg, var(--hero-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step),
+    linear-gradient(var(--hero-grid-line) 1px, transparent 1px) 0 0 / var(--landing-grid-step) var(--landing-grid-step);
+  mask-image: linear-gradient(110deg, #0004, #0001 40%, #000a 79%, #000);
 }
 
-.mkt-grid-cell {
+.mkt-aurora {
   position: absolute;
-  top: calc(var(--row) * var(--landing-grid-step));
-  left: var(--column);
-  left: round(down, var(--column), var(--landing-grid-step));
-  width: var(--landing-grid-step);
-  aspect-ratio: 1;
-  background: linear-gradient(145deg, #9ac9fc, #589de72e);
-  box-shadow: inset 0 0 0 1px #4088d533;
-  opacity: .35;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(112deg, transparent 5%, #0005 36%, #000 70%);
 }
 
-.mkt-grid-cell:nth-of-type(3) { --row: 2; --column: calc(3 * var(--landing-grid-step)); --delay: .15s; }
-.mkt-grid-cell:nth-of-type(4) { --row: 3; --column: 49%; --delay: .4s; }
-.mkt-grid-cell:nth-of-type(5) { --row: 2; --column: 76%; --delay: .85s; }
-.mkt-grid-cell:nth-of-type(6) { --row: 3; --column: 89%; --delay: 1.25s; }
-.mkt-grid-cell:nth-of-type(7) { --row: 9; --column: var(--landing-grid-step); --delay: 1.55s; }
-.mkt-grid-cell:nth-of-type(8) { --row: 11; --column: 82%; --delay: 1.9s; }
-
-.mkt-grid-trace {
+.mkt-aurora::before,
+.mkt-aurora::after {
+  content: '';
   position: absolute;
-  top: calc(3 * var(--landing-grid-step));
-  left: 0;
-  width: calc(5 * var(--landing-grid-step));
-  height: 2px;
-  opacity: 0;
-  background: linear-gradient(90deg, transparent, #397fc9 78%, #71b9e8);
+  pointer-events: none;
 }
 
-.mkt-grid-trace--vertical {
-  top: 0;
-  left: 89%;
-  left: round(down, 89cqw, var(--landing-grid-step));
-  width: 2px;
-  height: calc(4 * var(--landing-grid-step));
-  background: linear-gradient(transparent, #4e96dc 75%, #397fc9);
+.mkt-aurora::before {
+  inset: -16% -19% -22% 13%;
+  background: radial-gradient(ellipse 58% 33% at 52% 48%,
+    transparent 42%, #80d9f826 55%, #61bafc70 65%, #4c9af79c 71%,
+    #e3fdffcf 75%, #81d6ff65 80%, #96bdff20 89%, transparent 100%);
+  transform: translate3d(4%, -11%, 0) rotate(-24deg);
 }
+
+.mkt-aurora::after {
+  inset: -8% -27% -29% 23%;
+  background: radial-gradient(ellipse 54% 34% at 50% 52%,
+    transparent 48%, #9ddfe727 61%, #31bcb881 71%, #d7fff3cb 76%,
+    #51d5db63 81%, #a2e6dd2e 91%, transparent 100%);
+  transform: translate3d(-3%, 9%, 0) rotate(19deg);
+  opacity: .85;
+}
+
+.mkt-aurora-control {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  right: max(1rem, calc((100% - 72rem) / 2));
+  bottom: .5rem;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--palette-border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--palette-accent);
+}
+
+.mkt-aurora-control:hover { background: var(--palette-raised); }
+.mkt-aurora-control:focus-visible { outline: 2px solid var(--palette-blue); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .mkt-grid-cell { animation: landing-grid-cell 2.8s ease-in-out var(--delay) backwards; }
-  .mkt-grid-trace { animation: landing-grid-across 3.8s ease-out; }
-  .mkt-grid-trace--vertical { animation: landing-grid-down 3.8s .75s ease-out; }
+  .mkt-aurora::before { animation: landing-aurora-blue 18s ease-in-out infinite alternate; }
+  .mkt-aurora::after { animation: landing-aurora-teal 23s ease-in-out infinite alternate; }
+  .mkt-aurora[data-paused='true']::before,
+  .mkt-aurora[data-paused='true']::after { animation-play-state: paused; }
+  .mkt-aurora-control { display: grid; }
 }
 
-@keyframes landing-grid-cell {
-  0%, 100% { opacity: .35; }
-  45% { opacity: .95; }
+@keyframes landing-aurora-blue {
+  to { transform: translate3d(-6%, 8%, 0) rotate(-9deg) scale(1.13); opacity: .72; }
 }
 
-@keyframes landing-grid-across {
-  from { transform: translateX(-100%); opacity: 0; }
-  26%, 72% { opacity: .8; }
-  to { transform: translateX(91vw); opacity: 0; }
-}
-
-@keyframes landing-grid-down {
-  from { transform: translateY(-100%); opacity: 0; }
-  26%, 72% { opacity: .75; }
-  to { transform: translateY(58vh); opacity: 0; }
+@keyframes landing-aurora-teal {
+  to { transform: translate3d(-12%, -8%, 0) rotate(33deg) scale(1.09); opacity: .55; }
 }
 
 .mkt-hero-label { background: #ffffffb8; border-color: #cbdfee; color: var(--palette-accent); }
@@ -219,9 +219,10 @@ html[data-theme]:has(.mkt-page) .app-guide-chat__avatar { color: var(--palette-a
 
 @media (max-width: 639px) {
   .mkt-page { --landing-grid-step: 32px; }
-  .mkt-hero-grid { mask-image: linear-gradient(163deg, #0008 1%, #0002 43%, #000 93%); }
-  .mkt-grid-cell:nth-of-type(7) { --row: 14; }
-  .mkt-grid-cell:nth-of-type(8) { --row: 19; }
+  .mkt-hero-grid { mask-image: linear-gradient(160deg, #0005, #0002 45%, #000b); }
+  .mkt-aurora { mask-image: linear-gradient(155deg, #0002 5%, #0008 54%, #000); }
+  .mkt-aurora::before { inset: -25% -83% -17% -35%; }
+  .mkt-aurora::after { inset: -6% -91% -20% -20%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
