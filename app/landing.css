@@ -12,17 +12,6 @@ html[data-theme]:has(.mkt-page) .brand-logo-dark { display: none; }
 html[data-theme]:has(.mkt-page) .brand-logo-light { display: block; }
 html[data-theme]:has(.mkt-page) ::selection { background: #bce7ff; color: var(--palette-text); }
 
-html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) {
-  background: #ffffffeb;
-  border-color: #d8e7f2;
-  box-shadow: 0 12px 40px -18px #265d8d42;
-}
-
-html[data-theme]:has(.mkt-page) :is(.site-navigation, #mobile-navigation) :is(a, button):not(.button-primary):hover {
-  background-color: var(--palette-raised);
-  color: var(--palette-accent);
-}
-
 .mkt-page {
   --landing-grid-step: 44px;
   --landing-grid-line: #23629e18;
@@ -194,8 +183,6 @@ html[data-theme]:has(.mkt-page) :is(.mkt-btn--light, .mkt-btn--navy, .button-sec
 .mkt-page :is(.feature-deck, .feature-video) { background: linear-gradient(125deg, #d9f0ff, #f6fcff); color: var(--palette-text); }
 
 html[data-theme]:has(.mkt-page) .plan-card { box-shadow: var(--landing-shadow); }
-html[data-theme]:has(.mkt-page) .plan-card--recommended { background: linear-gradient(155deg, #e0f3ff, #fff 74%); border-color: #75b9e6; }
-html[data-theme]:has(.mkt-page) .plan-popular { background: var(--palette-accent); color: #fff; }
 .mkt-page .comparison-table .comparison-highlight { background-color: #e4f4ff; color: var(--palette-accent); }
 .mkt-page .comparison-table tbody tr:hover > * { background-color: #f1f8fd; }
 .mkt-page .comparison-table tbody tr:hover > .comparison-highlight { background-color: #d6edff; }

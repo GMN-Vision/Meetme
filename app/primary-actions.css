@@ -1,10 +1,13 @@
 /* Use the Start meeting treatment for primary actions on every page. */
+html[data-theme] :is(.button-primary, .plan-card--recommended) {
+  --primary-action-edge: conic-gradient(from var(--light-angle), #7050a680 0deg, #7050a680 190deg, #a78bfa 240deg, #f0abfc 275deg, #ffffff 295deg, #7aa7ff 320deg, #7050a680 360deg);
+}
 html[data-theme] .button-primary.button-primary,
 html[data-theme]:has(.mkt-page) .button-primary.button-primary {
   border: 2px solid transparent;
   background:
     linear-gradient(#100c23, #100c23) padding-box,
-    conic-gradient(from var(--light-angle), #7050a680 0deg, #7050a680 190deg, #a78bfa 240deg, #f0abfc 275deg, #ffffff 295deg, #7aa7ff 320deg, #7050a680 360deg) border-box;
+    var(--primary-action-edge) border-box;
   color: #fff;
   box-shadow: 0 8px 26px -10px #833bd966, 0 0 12px #c44ad51a;
   animation: rotating-label-light calc(var(--border-duration, 4s) * .75) linear infinite var(--border-direction, normal);
@@ -19,6 +22,20 @@ html[data-theme]:has(.mkt-page) .button-primary.button-primary:hover {
 }
 html[data-theme] .button-primary.button-primary:disabled { animation-play-state: paused; }
 html[data-theme] .button-primary.button-primary::before { display: none; }
+
+html[data-theme] .plan-card--recommended {
+  --palette-text: #f5f9ff;
+  --palette-muted: #c3d8f3;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(155deg, #153f75, #0a224a 72%) padding-box,
+    var(--primary-action-edge) border-box;
+  color: var(--palette-text);
+  animation: rotating-label-light 6s linear infinite;
+}
+html[data-theme] .plan-card--recommended .plan-popular { background: #c2ddff; color: #112e53; }
+html[data-theme] .plan-card--recommended .plan-card-check { color: #a9ddfa; }
+
 @media (prefers-reduced-motion: reduce) {
   /* Keep the requested decorative border moving gently, even when the system
      disables other interface motion. Override the global one-frame reset. */
@@ -27,4 +44,5 @@ html[data-theme] .button-primary.button-primary::before { display: none; }
     animation-duration: 8s !important;
     animation-iteration-count: infinite !important;
   }
+  html[data-theme] .plan-card--recommended { animation: none; }
 }

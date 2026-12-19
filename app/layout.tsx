@@ -10,6 +10,7 @@ import './landing.css';
 import './meeting-colors.css';
 import './primary-actions.css';
 import './workspace.css';
+import './navigation.css';
 import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';

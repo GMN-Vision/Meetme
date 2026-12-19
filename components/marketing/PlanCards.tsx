@@ -14,11 +14,8 @@ export function BillingToggle({ cycle, onChange }: { cycle: BillingCycle; onChan
 
 export function PlanCards({ cycle, currency = 'GBP', action }: { cycle: BillingCycle; currency?: DisplayCurrency; action?: (key: PlanKey) => React.ReactNode }) {
   return <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-    {BILLING_PLANS.map(plan => <article key={plan.key} className={`plan-card ${plan.recommended ? 'plan-card--recommended' : ''} relative flex min-w-0 flex-col rounded-2xl border p-6 transition hover:border-zinc-600 ${plan.recommended ? 'border-zinc-600 bg-zinc-900' : 'border-zinc-800 bg-zinc-900/50'}`}>
-      {plan.recommended && <>
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl" aria-hidden="true"><div className="border-beam absolute h-24 w-24 bg-white/10 blur-xl" style={{ offsetPath: 'rect(0 100% 100% 0 round 16px)' }} /></div>
-        <span className="plan-popular absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-semibold text-zinc-950">Most popular</span>
-      </>}
+    {BILLING_PLANS.map(plan => <article key={plan.key} className={`plan-card relative flex min-w-0 flex-col rounded-2xl border p-6 transition ${plan.recommended ? 'plan-card--recommended' : 'border-[var(--palette-border)] bg-[var(--palette-surface)] hover:border-[var(--palette-accent)]'}`}>
+      {plan.recommended && <span className="plan-popular absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold">Most popular</span>}
       <h3 className="text-xl font-semibold text-white">{plan.title}</h3>
       <p className="mt-2 min-h-12 text-sm leading-6 text-zinc-400">{plan.audience}</p>
       <div className="my-6">
@@ -26,7 +23,7 @@ export function PlanCards({ cycle, currency = 'GBP', action }: { cycle: BillingC
         <p className="mt-2 min-h-5 text-xs text-zinc-400">{plan.key === 'enterprise' ? 'Tailored to your organization' : cycle === 'annual' && getAnnualSavings(plan.key) > 0 ? `Save ${getDisplayAnnualSavings(plan.key, currency)} per year` : plan.key === 'free' ? 'No credit card required' : currency === 'GBP' ? 'Estimated monthly price in GBP' : 'Billed monthly in INR'}</p>
       </div>
       <ul className="mb-8 flex-1 space-y-3">
-        {[plan.limits.participants, plan.limits.meetingMinutes, ...plan.highlights.slice(1)].map((feature, index) => <li key={index} className="flex gap-2.5 text-sm leading-6 text-zinc-300"><Check className="mt-1 h-4 w-4 shrink-0 text-emerald-500" strokeWidth={1.5} /><span>{feature}</span></li>)}
+        {[plan.limits.participants, plan.limits.meetingMinutes, ...plan.highlights.slice(1)].map((feature, index) => <li key={index} className="flex gap-2.5 text-sm leading-6 text-zinc-300"><Check className="plan-card-check mt-1 h-4 w-4 shrink-0 text-emerald-500" strokeWidth={1.5} aria-hidden="true" /><span>{feature}</span></li>)}
       </ul>
       <div className="relative">
         {action ? action(plan.key) : plan.recommended

@@ -20,19 +20,31 @@
   border-color: var(--palette-border);
   box-shadow: var(--workspace-shadow);
 }
-html[data-theme='light'] .meeting-start-card {
-  background: radial-gradient(ellipse at 92% 16%, #c9e6fb, transparent 65%), #edf7ff;
+.meeting-start-card,
+.workspace-action--accent {
+  --palette-text: #f2f8ff;
+  --palette-muted: #c2d8f0;
+  --palette-accent: #aadaff;
+  --palette-raised: #214872;
+  --palette-border: #3e6490;
+  --skeleton-shine: #e8f5ff32;
+}
+html[data-theme] .meeting-start-card {
+  background: radial-gradient(ellipse at 97% 0%, #214975, transparent 72%), #091f3c;
 }
 .meeting-start-card::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: -8rem;
+  right: -7rem;
+  width: min(28rem, 86%);
+  aspect-ratio: 1;
   z-index: -1;
   pointer-events: none;
-  background:
-    linear-gradient(90deg, #225c8820 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(#225c8820 1px, transparent 1px) 0 0 / 32px 32px;
-  mask-image: linear-gradient(115deg, transparent 40%, #000);
+  border: 1px solid #9dcfff4d;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2.5rem #0a2a4c45, inset 0 0 0 calc(2.5rem + 1px) #9dcfff4d,
+    inset 0 0 0 5rem #0e305548, inset 0 0 0 calc(5rem + 1px) #b1dbff57;
 }
 .workspace-action, .workspace-card {
   border-color: var(--palette-border);
@@ -40,6 +52,7 @@ html[data-theme='light'] .meeting-start-card {
   box-shadow: var(--workspace-shadow);
   transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
+.workspace-action--accent { background: #17395e; }
 .workspace-action-icon {
   background: var(--palette-raised);
   color: var(--palette-accent);
@@ -64,16 +77,6 @@ html[data-theme='light'] .room-toolbar-action[aria-pressed='true'],
   width: min(calc(100% - 2rem), 104rem);
   margin-inline: auto;
   padding-block: .75rem 2rem;
-}
-.room-heading { margin-bottom: 1rem; }
-.room-heading h1 {
-  color: var(--palette-text);
-  font-weight: 750;
-  font-size: clamp(1.55rem, 2.9vw, 2.25rem);
-  line-height: 1.15;
-  letter-spacing: -.04em;
-  overflow-wrap: anywhere;
-  text-transform: none;
 }
 .room-grid { display: grid; align-items: start; gap: .875rem; }
 .room-stage {
@@ -117,6 +120,10 @@ html[data-theme='light'] .room-page .room-glass-panel {
   .workspace-action:hover, .workspace-card:hover {
     background: var(--palette-base);
     border-color: var(--palette-blue);
+  }
+  .workspace-action--accent:hover {
+    background: #204c77;
+    border-color: var(--palette-accent);
   }
   .workspace-quiet-action:hover:not(:disabled),
   html[data-theme='light'] .room-toolbar-action:hover:not(:disabled),

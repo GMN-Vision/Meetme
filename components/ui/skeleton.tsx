@@ -71,10 +71,6 @@ export function RoomStageSkeleton({ label, className = '' }: { label: string; cl
 export function RoomSkeleton() {
   return (
     <div className="meeting-room room-page">
-      <div aria-hidden="true" className="room-heading">
-        <Skeleton className="h-4 w-28" />
-        <Skeleton className="mt-3 h-8 w-56 max-w-full" />
-      </div>
       <div className="room-grid">
         <Skeleton className="hidden h-36 xl:block" />
         <div className="meeting-stage room-stage">

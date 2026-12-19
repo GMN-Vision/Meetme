@@ -66,7 +66,7 @@ export function MeetingActions({ onScheduled }: { onScheduled?: () => void }) {
               <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-white">Schedule meeting</span><span className="mt-1 block text-sm leading-6 text-zinc-400">Choose a date and time for your next conversation.</span></span>
               <ArrowRight size={18} className="shrink-0 text-[var(--palette-accent)]" aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => setIsJoinModalOpen(true)} className="workspace-action group flex items-center gap-4 rounded-2xl border p-4 text-left sm:p-5">
+            <button type="button" onClick={() => setIsJoinModalOpen(true)} className="workspace-action workspace-action--accent group flex items-center gap-4 rounded-2xl border p-4 text-left sm:p-5">
               <span className="workspace-action-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"><LogIn size={21} /></span>
               <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-white">Join meeting</span><span className="mt-1 block text-sm leading-6 text-zinc-400">Have an invite? Enter a link or room code.</span></span>
               <ArrowRight size={18} className="shrink-0 text-[var(--palette-accent)]" aria-hidden="true" />

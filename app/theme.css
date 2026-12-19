@@ -133,8 +133,7 @@ html[data-theme='light'] {
   & :is(.text-amber-200, .text-amber-300):not(.meeting-stage *, .excalidraw *) { color: #87430c; }
   & :is(.app-guide-chat__avatar, .app-guide-chat__icon:hover) { color: var(--palette-accent); }
   & .site-footer { background: var(--palette-raised); border-color: var(--palette-border); }
-  & .site-navigation :is(a, button)[aria-current='page'] { color: var(--palette-accent); background: var(--palette-raised); }
-  & :is(.site-navigation, #mobile-navigation, .site-footer) :is(a, button):not(.button-primary):hover {
+  & .site-footer :is(a, button):not(.button-primary):hover {
     color: var(--palette-accent);
     background-color: var(--palette-raised);
   }

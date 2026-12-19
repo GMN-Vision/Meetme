@@ -236,8 +236,8 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
     'hover:border-[#ef6b73] hover:text-[#ef6b73]';
 
   return (
-    <nav aria-label="Meeting navigation" className={isRoomPage ? 'fixed left-1/2 top-4 z-[1000] w-[calc(100%-2rem)] max-w-4xl -translate-x-1/2' : 'fixed inset-x-0 top-0 z-[1000] px-3 pt-3 sm:px-5 sm:pt-5'}>
-      <div className={`app-navbar-shell relative mx-auto max-w-[80rem] rounded-2xl border border-white/10 bg-black/70 shadow-xl backdrop-blur-xl ${pathname === '/' ? 'app-navbar-shell--landing' : ''} ${isRoomPage ? 'app-navbar-shell--room' : ''}`}>
+    <nav aria-label="Meeting navigation" className={isRoomPage ? 'navigation-frame room-navigation' : 'fixed inset-x-0 top-0 z-[1000] px-3 pt-3 sm:px-5 sm:pt-5'}>
+      <div className={`app-navbar-shell relative mx-auto max-w-[80rem] rounded-2xl border border-white/10 bg-black/70 shadow-xl backdrop-blur-xl ${pathname === '/' ? 'app-navbar-shell--landing' : ''} ${isRoomPage ? 'app-navbar-shell--room navigation-surface' : ''}`}>
         <div className="flex h-14 items-center justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-4">
             <Link href="/" className="app-navbar-brand flex shrink-0 items-center gap-2.5" aria-label="Melanam home">
@@ -281,7 +281,7 @@ export function Navbar({ recording }: { recording?: RecordingControl }) {
                     title={recording.label}
                     className={`${navActionButtonClass} ${recording.active ? 'border-rose-500/50 text-rose-300' : 'hover:border-rose-500/50 hover:text-rose-300'} disabled:opacity-50`}
                   >
-                    {recording.active ? <Square aria-hidden="true" className="h-4 w-4 fill-current" /> : <Circle aria-hidden="true" className="h-4 w-4 fill-current" />}
+                    {recording.active ? <Square aria-hidden="true" className="h-4 w-4 fill-current" /> : <Circle aria-hidden="true" className="h-4 w-4" />}
                     <span className="hidden lg:inline">{recording.label}</span>
                   </button>
                 )}

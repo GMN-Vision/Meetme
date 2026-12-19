@@ -820,10 +820,7 @@ function MeetingRoom({ rawMeetingId }: { rawMeetingId: string }) {
 
   const room = (
     <div className="meeting-room room-page">
-      <header className="room-heading">
-        <h1>{meeting?.title?.trim() || 'Meeting room'}</h1>
-        {meeting && <p className="mt-1 break-all text-xs text-[var(--palette-muted)]">Room code <span className="font-semibold">{meetingId}</span></p>}
-      </header>
+      <h1 className="sr-only">Meeting room</h1>
       {!userEmail && <p className="mb-3 text-sm text-zinc-300">To receive shared recordings in your recordings, <a className="text-zinc-300 underline" href={`/sign-in?callbackUrl=${encodeURIComponent(`/room/${meetingId}`)}`}>sign in and rejoin</a> before the host ends the meeting.</p>}
       <JitsiPresentationControls
         key={meetingId}

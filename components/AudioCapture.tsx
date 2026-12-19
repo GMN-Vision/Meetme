@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Subtitles } from 'lucide-react';
 import { isPlanUpgradeError } from '@/components/UpgradeCallout';
 import { getMeetingApprovalToken } from '@/lib/meeting-approval-client';
 import { startLiveCaptionStream } from '@/lib/live-caption-stream';
@@ -192,9 +193,8 @@ export function AudioCapture({
         aria-label={state !== 'off' ? 'Turn off subtitles' : 'Turn on subtitles'}
         title={state !== 'off' ? 'Turn off subtitles' : 'Turn on subtitles'}
       >
-        <div
-          className={`h-2.5 w-2.5 rounded-full ${ isListening ? 'animate-pulse bg-red-500' : 'bg-zinc-700' }`}
-        />
+        <Subtitles aria-hidden="true" className="h-4 w-4 shrink-0" />
+        {isListening && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />}
         <span className={labelClassName}>Subtitles</span>
       </button>
 
